@@ -5,9 +5,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 0 (project setup)
-- Last completed task: 0.3 follow-up (deleted `tests/dummy.test.ts`)
-- Next task: 0.4
+- Phase: 0 complete (0.1–0.4 done). Next phase: 1 (shared business logic).
+- Last completed task: 0.4 (verified `.gitignore` coverage and `PROGRESS.md`)
+- Next task: 1.1
 
 ## Log
 
@@ -58,6 +58,11 @@ Add one entry per finished task, newest at the bottom. Format:
 - Check: `npm run typecheck && npm test && npm run lint` -> all three exit 0 (vitest: 1 file / 3 tests).
 - Task-size policy confirmed by the human: the 3-file limit of RULES.md 2 is soft when one working slice genuinely needs more files (the reason stays recorded in the log entry); the ~150 changed-line cap is firm. Also confirmed: every `PROGRESS.md` edit ships in the commit it describes.
 - Next: 0.4.
+
+### 0.4 Verify setup files (2026-12-19)
+- Done: verification only — `.gitignore` already covers `node_modules/`, `out/`, `dist/` (also `coverage/`, `*.log`, `.DS_Store`), and `PROGRESS.md` is current with every commit since `9900c55`. No code change was needed.
+- Check: `git check-ignore -v` matches `node_modules/x` (line 1), `out/main/index.js` (line 2), `dist/x` (line 3); `git status --short` shows no untracked build output. `npm run typecheck && npm test && npm run lint` -> all three exit 0. Phase 0 is marked complete in `## Current status`.
+- Next: 1.1.
 
 ## Open questions for the human
 
