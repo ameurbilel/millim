@@ -73,3 +73,20 @@ export function divRoundHalfUp(numerator: number, denominator: number): number {
   const quotient = (numerator - remainder) / denominator
   return remainder >= denominator - remainder ? quotient + 1 : quotient
 }
+
+/**
+ * `divRoundHalfUp` for values that do not fit in a double: the product
+ * quantity × price × 10000 of a large invoice exceeds Number.MAX_SAFE_INTEGER,
+ * so invoice-calc.ts multiplies in BigInt and divides here. Same half-up rule,
+ * non-negative integers only. Throws RangeError for a negative value or a zero
+ * denominator.
+ */
+export function divRoundHalfUpBig(numerator: bigint, denominator: bigint): bigint {
+  if (numerator < 0n || denominator < 0n) {
+    throw new RangeError(`divRoundHalfUpBig: ${numerator} and ${denominator} must not be negative`)
+  }
+  if (denominator === 0n) throw new RangeError('divRoundHalfUpBig: denominator must not be zero')
+  const remainder = numerator % denominator
+  const quotient = (numerator - remainder) / denominator
+  return remainder >= denominator - remainder ? quotient + 1n : quotient
+}

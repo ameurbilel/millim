@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { divRoundHalfUp, formatMillimes, parseMoney } from '../src/shared/money'
+import { divRoundHalfUp, divRoundHalfUpBig, formatMillimes, parseMoney } from '../src/shared/money'
 
 describe('parseMoney', () => {
   it.each([
@@ -81,6 +81,28 @@ describe('divRoundHalfUp', () => {
     [5, 0],
   ])('throws RangeError for %s / %s', (numerator, denominator) => {
     expect(() => divRoundHalfUp(numerator, denominator)).toThrow(RangeError)
+  })
+})
+
+describe('divRoundHalfUpBig', () => {
+  it.each([
+    [72450n * 700n, 10000n, 5072n],
+    [5n, 10n, 1n],
+    [4n, 10n, 0n],
+    [0n, 10n, 0n],
+    [30n, 10n, 3n],
+    // The line product of invoice-calc.ts: no double can hold 80 983 728 499 376 250 081 000.
+    [999n * 9007199254740991n * 9000n, 10000000n, 8098372849937625n],
+  ])('%s / %s -> %s', (numerator, denominator, expected) => {
+    expect(divRoundHalfUpBig(numerator, denominator)).toBe(expected)
+  })
+
+  it.each([
+    [-5n, 10n],
+    [5n, -10n],
+    [5n, 0n],
+  ])('throws RangeError for %s / %s', (numerator, denominator) => {
+    expect(() => divRoundHalfUpBig(numerator, denominator)).toThrow(RangeError)
   })
 })
 

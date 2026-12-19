@@ -5,9 +5,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 1 (shared business logic), task 1.2 done.
-- Last completed task: 1.2 (`src/shared/tax-rules.ts`: `TaxRule`, `vatRates`, `stampDuty`, `withholding`, `getVatRates`, `isValidVatRate`, `listUnverifiedRules`)
-- Next task: 1.3
+- Phase: 1 (shared business logic), task 1.3 done.
+- Last completed task: 1.3 (`src/shared/invoice-calc.ts`: `InvoiceLineInput`, `InvoiceTotals`, `calcInvoice`; `divRoundHalfUpBig` added to `src/shared/money.ts`)
+- Next task: 1.4
 
 ## Log
 
@@ -79,6 +79,15 @@ Add one entry per finished task, newest at the bottom. Format:
 - Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 3 files / 80 tests, 23 of them in `tests/tax-rules.test.ts`); `npm run lint` exits 0 with no problems. Negative proofs: `1900` -> `19` failed 5 tests (rate list, id table, `isValidVatRate`, worked-example VAT 64 030 -> 640); dropping `|| rule.value === null` from the filter failed the `stamp-duty` case. Both restored.
 - Files: 3 (`src/shared/tax-rules.ts` 63 lines, `tests/tax-rules.test.ts` 113 lines, `PROGRESS.md`).
 - Next: 1.3.
+
+### 1.3 Invoice calculation (2026-12-19)
+- Done: `src/shared/invoice-calc.ts` — `InvoiceLineInput`, `InvoiceTotals` and `calcInvoice(lines)` implementing steps 1-4 of `docs/PLAN.md` 105-112 (line total excl. VAT, grouping by rate, VAT per group, the three totals); `divRoundHalfUpBig(numerator, denominator): bigint` added to `src/shared/money.ts` because the line product does not fit a double. Pure logic, no Electron or database imports (RULES.md 22).
+- Every product is BigInt: `quantityThousandths * unitPriceMillimes * (10000 - discountBp)` over `10000000n`, and `baseHt * rateBp` over `10000n`, each divided by the same half-up rule as `divRoundHalfUp`. Rounding happens once per group: two 50-millime lines at 19 % give 19, not 10 + 10 = 20. `999 x 9007199254740991 x 9000 / 10000000` is 8 098 372 849 937 625 exactly; the same product in floating point gives ...624, which is the test that pins BigInt.
+- `vatGroups` has one entry per rate present, sorted by `rateBp` descending; `lines` keeps the input order so a caller can pair an entry with its input. Any result above `Number.MAX_SAFE_INTEGER` throws `RangeError` (`toSafeMillimes`, plus a guard on the group base sum). Validation throws `RangeError` naming the line and field (`calcInvoice: line 2: discountBp ...`) for: zero lines, `quantityThousandths` not a positive integer, `unitPriceMillimes` not a non-negative integer, `discountBp` not an integer in 0..10000, and any `vatRateBp` rejected by `isValidVatRate` of task 1.2 (so 19 and 0 are refused, not treated as 19 % and 0 %).
+- Stamp duty and withholding are deliberately absent from `InvoiceTotals`: `stampDuty.value` and `withholding.value` are still `null` in `src/shared/tax-rules.ts`, so applying them would invent a rule (RULES.md 4). The open questions below stay open for the accountant.
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 4 files / 122 tests, 33 of them in `tests/invoice-calc.test.ts`, test case 1 of `docs/PLAN.md` 114-128 exact: 300 000 / 72 450 / 36 999, 64 030 + 5 072, 409 449 / 69 102 / 478 551); `npm run lint` exits 0 with no problems. Negative proofs: flipping the group sort to `a.rateBp - b.rateBp` failed 3 tests; `LINE_DENOMINATOR` `10000000n` -> `1000000n` failed 10; `>=` -> `>` in `divRoundHalfUpBig` failed 6, on the exact halves only (5072 -> 5071, 6167 -> 6166, totalVat 69102 -> 69101). All three restored byte-identical (`cmp` clean) and the suite was green again.
+- Files: 5 (`src/shared/invoice-calc.ts` 125 lines, `tests/invoice-calc.test.ts` 154 lines, `src/shared/money.ts` +17, `tests/money.test.ts` +22 for the direct `divRoundHalfUpBig` tests required by RULES.md 22, `PROGRESS.md`), 318 new code lines. Over the ~150-line cap of RULES.md 12 and over the soft 3-file limit: the human's 1.3 brief asked for the calculation, its `divRoundHalfUpBig` export and at least 15 tests in the same task, and RULES.md 22 requires every function to be tested. No file outside that list was touched.
+- Next: 1.4.
 
 ## Open questions for the human
 
