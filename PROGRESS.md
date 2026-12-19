@@ -5,9 +5,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 0 complete (0.1–0.4 done). Next phase: 1 (shared business logic).
-- Last completed task: 0.4 (verified `.gitignore` coverage and `PROGRESS.md`)
-- Next task: 1.1
+- Phase: 1 (shared business logic), task 1.1 done.
+- Last completed task: 1.1 (`src/shared/money.ts`: `parseMoney`, `formatMillimes`, `divRoundHalfUp`)
+- Next task: 1.2
 
 ## Log
 
@@ -63,6 +63,14 @@ Add one entry per finished task, newest at the bottom. Format:
 - Done: verification only — `.gitignore` already covers `node_modules/`, `out/`, `dist/` (also `coverage/`, `*.log`, `.DS_Store`), and `PROGRESS.md` is current with every commit since `9900c55`. No code change was needed.
 - Check: `git check-ignore -v` matches `node_modules/x` (line 1), `out/main/index.js` (line 2), `dist/x` (line 3); `git status --short` shows no untracked build output. `npm run typecheck && npm test && npm run lint` -> all three exit 0. Phase 0 is marked complete in `## Current status`.
 - Next: 1.1.
+
+### 1.1 Money helpers (2026-12-19)
+- Done: `src/shared/money.ts` with `parseMoney(input): { ok: true; value: number } | { ok: false; error: string }`, `formatMillimes(value): string` and `divRoundHalfUp(numerator, denominator): number`; no float arithmetic on amounts (RULES.md 5), no Electron or database imports (RULES.md 8).
+- `parseMoney` strips every whitespace (space, NBSP U+00A0, narrow NBSP U+202F), accepts comma or dot as the only decimal separator, and rejects empty text, negatives, letters, a second separator, a separator with no digits on either side, more than 3 decimals, and anything above `Number.MAX_SAFE_INTEGER`. `"12,500"`, `"12.5"`, `"1 234,5"` and `"150,000"` all land on 12 500 / 12 500 / 1 234 500 / 150 000 millimes, so the plan's table notation for 150 000 millimes and the French display agree; grouping like `"1,234.5"` is never accepted.
+- `formatMillimes` uses a plain ASCII space (U+0020) as thousands separator, comma decimal, always 3 decimals, `" TND"` suffix, leading minus for negatives (`-5000` -> `-5,000 TND`), and throws `RangeError` for non-safe integers. `divRoundHalfUp` takes the quotient from `(numerator - remainder)`, an exact multiple of the denominator, and compares `remainder >= denominator - remainder` so half-up is exact and `2 * remainder` cannot overflow.
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 2 files / 57 tests, 46 of them in `tests/money.test.ts`); `npm run lint` exits 0 with no problems. Negative proof: flipping `>=` to `>` in `divRoundHalfUp` failed the 5071,5 / 5→10 / 15→10 cases, and loosening the decimals bound and the sign test in `formatMillimes` failed `12,5000` and `0`; both were restored.
+- Files: 3 (`src/shared/money.ts` 75 lines, `tests/money.test.ts` 92 lines, `PROGRESS.md`), 167 new lines, at the RULES.md 2 limit.
+- Next: 1.2.
 
 ## Open questions for the human
 
