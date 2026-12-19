@@ -5,9 +5,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 1 (shared business logic), task 1.3 done.
-- Last completed task: 1.3 (`src/shared/invoice-calc.ts`: `InvoiceLineInput`, `InvoiceTotals`, `calcInvoice`; `divRoundHalfUpBig` added to `src/shared/money.ts`)
-- Next task: 1.4
+- Phase: 1 (shared business logic), task 1.4 done.
+- Last completed task: 1.4 (`src/shared/tax-id.ts`: `TaxIdParseResult`, `parseTaxId` — matricule fiscal parsing)
+- Next task: 1.5 (`src/shared/mandatory-mentions.ts`)
 
 ## Log
 
@@ -89,6 +89,15 @@ Add one entry per finished task, newest at the bottom. Format:
 - Files: 5 (`src/shared/invoice-calc.ts` 125 lines, `tests/invoice-calc.test.ts` 154 lines, `src/shared/money.ts` +17, `tests/money.test.ts` +22 for the direct `divRoundHalfUpBig` tests required by RULES.md 22, `PROGRESS.md`), 318 new code lines. Over the ~150-line cap of RULES.md 12 and over the soft 3-file limit: the human's 1.3 brief asked for the calculation, its `divRoundHalfUpBig` export and at least 15 tests in the same task, and RULES.md 22 requires every function to be tested. No file outside that list was touched.
 - Next: 1.4.
 
+### 1.4 Tax id validation (2026-12-19)
+- Done: `src/shared/tax-id.ts` — `TaxIdParseResult` and `parseTaxId(input)`, which validates the shape of a Tunisian matricule fiscal and reports its category letter and `vatRegistered`. Pure logic, no Electron or database imports (RULES.md 22), validation by hand (zod is not installed).
+- Accepted shape: a run of 6 or 7 digits, one key letter, one category letter (A, B, D, P, N), one legal-form letter, exactly 3 establishment digits. Input is trimmed, uppercased, and separators are ignored, so `"430900X A/M/000"`, `"430900X/A/M/000"`, `"430900x a / m / 000"` and `"430900XAM000"` all give `normalized: "430900X/A/M/000"`. Returns `{ ok: false; error }` with the offending text for: empty or whitespace-only input, any character outside digits/letters/spaces/slashes, a digit run of other lengths (5, 8, or a letter breaking it), a missing key or legal-form letter, a category letter outside A/B/D/P/N, and an establishment of 0, 2, 4 digits or containing a letter.
+- `vatRegistered` comes from one table, `VAT_BY_CATEGORY` (`src/shared/tax-id.ts:33`): A, B, D, P true, N false. `parseTaxId` never mutates anything and re-parsing its own `normalized` gives the same record.
+- No control-key (clé) arithmetic is verified: no source in `docs/PLAN.md` gives the algorithm, and inventing one is forbidden (RULES.md 4). Three `TODO(LEGAL)` comments mark what is unconfirmed: the digit count (6 or 7, line 61), the allowed key/legal-form letters (line 85) and what each category letter means (line 30).
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 5 files / 162 tests, 39 of them in `tests/tax-id.test.ts`, including the five valid examples supplied by the human and 17 rejected inputs); `npm run lint` exits 0 with no problems. Negative proofs: `N: false` -> `N: true` failed 2 tests; `^\d{3}$` -> `^\d{2,3}$` on the establishment failed 1; accepting 1-8 digits failed 3; dropping the slashes from `normalized` failed 15; removing `toUpperCase()` failed 3. All restored byte-identical (`cmp` clean), suite green again.
+- Files: 3 (`src/shared/tax-id.ts` 107 lines, `tests/tax-id.test.ts` 143 lines, `PROGRESS.md`), 250 new lines. Over the ~150-line cap of RULES.md 12 because the task's own check (`docs/PLAN.md` 150) is "tests with valid and invalid examples supplied by the human" and RULES.md 22 requires every function to be tested; no file outside that list was touched.
+- Next: 1.5.
+
 ## Open questions for the human
 
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
@@ -98,6 +107,9 @@ Write each `TODO(LEGAL)` or blocking question here, with the file and line where
 - `TODO(LEGAL)`: withholding at source — current rates, thresholds and which clients are withholding agents (`src/shared/tax-rules.ts:42`, `withholding.value` is `null`).
 - `TODO(LEGAL)`: which verified source should `source` carry for `stampDuty` and `withholding`? They currently hold the placeholder `'TODO(LEGAL): no verified source yet'` (`src/shared/tax-rules.ts:19`) rather than an unverified URL.
 - Are the three VAT rates confirmed for invoices issued now (the 7 % group change in the 2027 Finance Law was not final when checked, `docs/PLAN.md` 29)? Setting `verifiedByAccountant: true` on `vat-19` / `vat-13` / `vat-7` makes `listUnverifiedRules()` shorter, so it needs a human answer.
+- `TODO(LEGAL)`: is the matricule fiscal number always 6 or 7 digits, or can it be longer? `src/shared/tax-id.ts:61` accepts only 6 or 7.
+- `TODO(LEGAL)`: which letters are legal for the key letter and for the legal-form letter? `src/shared/tax-id.ts:85` accepts any single A-Z; the check digit is not verified at all because no algorithm is documented in `docs/PLAN.md`.
+- `TODO(LEGAL)`: what do the category letters mean, and are A, B, D, P the VAT-registered ones with N the only non-registered one? That table is `VAT_BY_CATEGORY` at `src/shared/tax-id.ts:33` and drives `vatRegistered`, which phase 4 will use for the e-invoicing scope.
 
 ## Blocked tasks
 
