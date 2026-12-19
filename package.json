@@ -1,9 +1,13 @@
 {
-  "name": "millim",
+  "name": "millim-invoicing",
   "version": "0.1.0",
   "description": "Offline desktop invoicing app for Tunisian law",
   "private": true,
   "main": "./out/main/index.js",
+  "build": {
+    "appId": "tn.millim.invoicing",
+    "productName": "Millim"
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
