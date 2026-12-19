@@ -5,9 +5,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 1 (shared business logic), task 1.4b done.
-- Last completed task: 1.4b (`src/shared/tax-id.ts`: 13-character matricule — `vatCode`, `categoryCode`, `compact`, `short`, `isHeadOffice`, 6-digit padding)
-- Next task: 1.5 (`src/shared/mandatory-mentions.ts`)
+- Phase: 1 (shared business logic), task 1.5 done. Phase 1 is complete.
+- Last completed task: 1.5 (`src/shared/mandatory-mentions.ts`: `checkMandatoryMentions(draft, options)`, 13 mention codes, every Article 18 problem reported at once)
+- Next: **Gate 1** (`docs/PLAN.md` 152) — stop. The human reviews the calculations against two real invoices from their accountant before phase 2 starts.
 
 ## Log
 
@@ -108,6 +108,15 @@ Add one entry per finished task, newest at the bottom. Format:
 - Files: 3 (`src/shared/tax-id.ts` 134 lines, `tests/tax-id.test.ts` 200 lines, `PROGRESS.md`), 141 changed code lines (107 -> 134 and 143 -> 200). Inside the ~150-line cap of RULES.md 12 and the 3-file limit.
 - Next: 1.5.
 
+### 1.5 Mandatory mentions check (2026-12-19)
+- Done: `src/shared/mandatory-mentions.ts` — `DraftInvoice`, `MissingMention`, `MandatoryMentionsOptions` and `checkMandatoryMentions(draft, options)`, which returns every Article 18 problem of a draft at once in one order (header, supplier, client, lines) and `[]` when nothing is missing. Pure logic, no Electron or database imports (RULES.md 22); it imports only `./tax-rules` and `./tax-id`.
+- Codes and their `field`: `OPERATION_DATE` / `operationDate`, `INVOICE_NUMBER` / `invoiceNumber`, `SUPPLIER_TAX_ID`, `SUPPLIER_TAX_ID_INVALID` and `SUPPLIER_NOT_VAT_REGISTERED` all on `supplier.taxId`, `CLIENT_NAME`, `CLIENT_ADDRESS`, `CLIENT_TAX_ID` and `CLIENT_TAX_ID_INVALID` on the client fields, `NO_LINES` / `lines`, then `LINE_DESCRIPTION` / `lines[i].description`, `LINE_UNIT_PRICE` / `lines[i].unitPriceMillimes` and `LINE_VAT_RATE` / `lines[i].vatRateBp`. Messages are short English sentences; translations come later.
+- `INVOICE_NUMBER` is required only when `options.requireNumber === true`, because numbers are assigned at issue time (RULES.md 27); `issueInvoice()` (task 2.4) will pass it. `SUPPLIER_NOT_VAT_REGISTERED` lands on `supplier.taxId` so every supplier problem points at one field in the UI.
+- `OPERATION_DATE` needs `YYYY-MM-DD` and a `Date.UTC` round-trip, so `2026-02-30` and `2026-13-01` are rejected while `2024-02-29` passes. A text mention exists only when the field is neither `undefined` nor spaces (`hasText`, which also narrows for `parseTaxId`). A unit price must be a non-negative integer of millimes: 0 passes, `-1`, `12.5` and `undefined` fail. `LINE_VAT_RATE` is checked only under `vatRegime: 'real'`, through `isValidVatRate`; `CLIENT_TAX_ID` is required only for `type: 'company'`; a tax ID that is present is parsed for `company` and `individual`, and a foreign client's non-empty text is kept unparsed.
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 6 files / 223 tests, 45 of them in `tests/mandatory-mentions.test.ts`, 38 `it` and `it.each` blocks); `npm run lint` exits 0 with no problems. Negative proofs: dropping `value >= 0` from `isIntegerMillimes` failed 2 tests; `client.type === 'company'` -> `!== 'foreign'` failed 1; deleting the `Date.UTC` round-trip from `isCalendarDate` failed 1; making the invoice number always required failed 2; checking the VAT rate even for a flat-rate supplier failed 2. All restored byte-identical (`cmp` clean), suite green again.
+- Files: 3 (`src/shared/mandatory-mentions.ts` 200 lines, `tests/mandatory-mentions.test.ts` 275 lines, `PROGRESS.md`), 475 new lines. Over the ~150-line cap of RULES.md 12 because the task's own check (`docs/PLAN.md` 151) is "one test per mention from the legal table", the brief asked for at least 22 tests, and RULES.md 22 requires every exported function to be tested. No file outside that list was touched.
+- Next: Gate 1 — human review of the calculations against two real invoices (`docs/PLAN.md` 152).
+
 ## Open questions for the human
 
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
@@ -121,6 +130,10 @@ Write each `TODO(LEGAL)` or blocking question here, with the file and line where
 - Resolved by the human in 1.4b: the VAT code letters are A subject to VAT, B by option, P partial, D partial by option, N not subject; that is `VAT_BY_CODE` at `src/shared/tax-id.ts:42` and it drives `vatRegistered`, which phase 4 will use for the e-invoicing scope.
 - `TODO(LEGAL)`: confirm the category code list M, C, P, N, E and their meanings (M company, C trader or industrialist, P liberal profession, N employer not subject, E secondary establishment) — `src/shared/tax-id.ts:47`, table at line 49.
 - `TODO(LEGAL)`: are the key letters I, O and U really never used, and are the other A-Z letters all legal? `src/shared/tax-id.ts:89` accepts any single A-Z. The control-key (clé) algorithm is still undocumented in `docs/PLAN.md`, so no check digit is computed.
+- `TODO(LEGAL)`: the suspended VAT amount (TVA suspendue) is a mandatory mention "when applicable" (`docs/PLAN.md` 25), but nothing states what makes it applicable or where it would be stored, so `checkMandatoryMentions` does not check it at all (`src/shared/mandatory-mentions.ts:8`).
+- `TODO(LEGAL)`: the client matricule is required only when the client is subject to the tax-existence declaration, and service providers and retailers have exceptions (`docs/PLAN.md` 20). Which client types must carry one? Only `client.type === 'company'` is required for now (`src/shared/mandatory-mentions.ts:133`); `individual` and `foreign` clients pass without a tax ID.
+- `TODO(LEGAL)`: what identification, if any, must a foreign client carry on the invoice? Any non-empty text is accepted without parsing (`src/shared/mandatory-mentions.ts:144`).
+- `TODO(LEGAL)`: for a flat-rate supplier no VAT rate is checked per line (`src/shared/mandatory-mentions.ts:195`). `docs/PLAN.md` 24 lists "VAT rate and VAT amount" as required mentions without saying what replaces them on a flat-rate invoice.
 
 ## Blocked tasks
 
