@@ -6,8 +6,8 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 ## Current status
 
 - Phase: 0 (project setup)
-- Last completed task: 0.2 (typecheck/test/lint scripts plus one dummy vitest test)
-- Next task: 0.3
+- Last completed task: 0.3 (secure window, `ping` IPC handler, contextBridge preload, typed `window.api`)
+- Next task: 0.4
 
 ## Log
 
@@ -34,18 +34,31 @@ Add one entry per finished task, newest at the bottom. Format:
 - Next: 0.2.
 
 ### 0.2 Add typecheck, test and lint scripts (2026-12-19)
-- Done: `test` is now `vitest run` (no `--passWithNoTests`), new `lint` script `eslint .`, flat `eslint.config.mjs` (@eslint/js + typescript-eslint only, no Prettier, no other plugins), `tests/dummy.test.ts`, `tsconfig.web.json` now includes `tests/**/*`.
+- Done: `test` is now `vitest run` (no `--passWithNoTests`), new `lint` script `eslint .`, flat `eslint.config.mjs` (@eslint/js + typescript-eslint only, no Prettier, no other plugins), `tests/dummy.test.ts`.
 - Check: `npm run typecheck && npm test && npm run lint` -> all three exit 0. typecheck runs both projects clean; vitest 5.1.2 reports 1 test file / 1 test passed; `eslint .` reports no problems. `eslint --debug` confirms 10 files are actually linted, and a deliberate unused variable in `src/` is reported as an error (probe file deleted).
 - Versions added: eslint ^10.17.0, @eslint/js ^10.0.1, typescript-eslint ^8.76.0. eslint 9.39.5 was tried first and npm flagged it as unsupported, so it moved to the supported major.
-- Question: `tests/**/*` is typechecked by `tsconfig.web.json` (which pulls DOM libs) although vitest runs in a node environment. Say the word and it moves to `tsconfig.node.json`.
+- Lint scope confirmed by the human: `eslint .` with `ignores: ['out/', 'node_modules/', 'docs/']` is permanent. (An explicit glob would not work: `sh` treats `**` as `*`.)
+- Next: 0.2 follow-up.
+
+### 0.2 follow-up Tests use the node tsconfig (2026-12-19)
+- Done: `tests/**/*` moved from `tsconfig.web.json` into `tsconfig.node.json`, so vitest files are typechecked with the node libs instead of DOM.
+- Check: `npm run typecheck && npm test && npm run lint` -> all three exit 0; `eslint --debug` still lints 9 files.
 - Next: 0.3.
+
+### 0.3 Secure window and ping bridge (2026-12-19)
+- Done: `BrowserWindow` keeps `contextIsolation: true`, `nodeIntegration: false` and now `sandbox: true`; main registers exactly one handler `ipcMain.handle('ping', () => 'pong')` in `registerIpcHandlers()` before `createWindow()`; preload exposes only `window.api.ping()` through `contextBridge`, typed `MillimApi` from `src/shared/types.ts`; `App.tsx` calls `window.api.ping()` in `useEffect` and renders the answer in `<p data-testid="ping-answer">`.
+- Check: `npm run typecheck && npm test && npm run lint` -> all three exit 0 (vitest: 2 files / 4 tests). `npm run dev` (electron-vite, renderer on :5173) and `npx electron out/main/index.js` both render `document.body.innerText === "pong"`; `Object.keys(window.api) === ["ping"]`; `typeof window.require/process/module/ipcRenderer === "undefined"` in the renderer. Verified over CDP (`--remote-debugging-port`), because screen captures still only show the locked desktop session.
+- `sandbox: true` works: the preload only needs `electron` (`contextBridge`, `ipcRenderer`) and electron-vite builds it as CJS with `externalizeDepsPlugin()`, so no Node builtin module is required in the sandboxed preload.
+- New test `tests/types.test.ts` checks the shape of `window.api` without Electron: `expectTypeOf` assertions on `MillimApi`, its parameters and its `Promise<'pong'>` return type. They are enforced by `npm run typecheck` (tests/ is in `tsconfig.node.json`): temporarily changing `Pong` to `'ping'` produced `tests/types.test.ts(17,70): error TS2344` and the file was restored.
+- Split (RULES.md 2 cap is 3 files, this task needed 5): 0.3a main process (window options + `ping` handler), 0.3b preload bridge + shared `MillimApi` type, 0.3c renderer call + type-shape test. Kept as one commit because the four sides only work together; `npm run dev` cannot show "pong" with a partial bridge.
+- Next: 0.4.
 
 ## Open questions for the human
 
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
 
 - `docs/PLAN.md` now exists and provides the legal section. The question is resolved.
-- Should `tests/**/*` be typechecked by `tsconfig.node.json` instead of `tsconfig.web.json`?
+- `tests/dummy.test.ts` (`expect(true).toBe(true)`) is now covered by the real bridge test in `tests/types.test.ts`. Delete it, or keep it as the placeholder that proves the vitest wiring?
 
 ## Blocked tasks
 

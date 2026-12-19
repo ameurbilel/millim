@@ -1,9 +1,10 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { MillimApi, Pong } from '../shared/types'
 
-// Typed IPC API is added in task 1.x (documents, invoices, settings).
-// Nothing here may expose Node APIs: contextIsolation stays on.
-const api = {}
+// Only this bridge crosses into the renderer; no Node API is ever exposed.
+// Additional channels are added in task 1.x and must be listed here.
+const api: MillimApi = {
+  ping: (): Promise<Pong> => ipcRenderer.invoke('ping')
+}
 
 contextBridge.exposeInMainWorld('api', api)
-
-export type Api = typeof api
