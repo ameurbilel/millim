@@ -9,21 +9,26 @@
     "productName": "Millim"
   },
   "scripts": {
+    "predev": "electron-rebuild -f -w better-sqlite3",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck:node": "tsc --noEmit --composite false -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit --composite false -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "pretest": "npm rebuild better-sqlite3",
     "test": "vitest run",
     "lint": "eslint ."
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
     "@eslint/js": "^10.0.1",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

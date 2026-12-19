@@ -5,9 +5,11 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 1 (shared business logic), task 1.5 done. Phase 1 is complete.
-- Last completed task: 1.5 (`src/shared/mandatory-mentions.ts`: `checkMandatoryMentions(draft, options)`, 13 mention codes, every Article 18 problem reported at once)
-- Next: **Gate 1** (`docs/PLAN.md` 152) — stop. The human reviews the calculations against two real invoices from their accountant before phase 2 starts.
+- Phase: 2 (database and invoice lifecycle), task 2.1 done.
+- Gate 1 answered provisionally by the human: phase 2 may start, but a review of the phase 1 calculations against real invoices from their accountant is still REQUIRED before phase 5 (see `## Open questions for the human`).
+- Last completed task: 2.1 (`migrations/001_init.sql`: eight tables; `src/main/db.ts`: `openDatabase` / `applyMigrations` / `appliedMigrations`, forward-only `schema_migrations` runner).
+- Blocked: `npm run dev` fails in `predev` because `electron-rebuild` needs a C/C++ toolchain that is not installed here — see `## Blocked tasks`. `npm run typecheck && npm test` and `npm run lint` all pass.
+- Next: 2.2 (repositories for company, client, product, invoice).
 
 ## Log
 
@@ -117,6 +119,16 @@ Add one entry per finished task, newest at the bottom. Format:
 - Files: 3 (`src/shared/mandatory-mentions.ts` 200 lines, `tests/mandatory-mentions.test.ts` 275 lines, `PROGRESS.md`), 475 new lines. Over the ~150-line cap of RULES.md 12 because the task's own check (`docs/PLAN.md` 151) is "one test per mention from the legal table", the brief asked for at least 22 tests, and RULES.md 22 requires every exported function to be tested. No file outside that list was touched.
 - Next: Gate 1 — human review of the calculations against two real invoices (`docs/PLAN.md` 152).
 
+### 2.1 Database schema and migrations (2026-12-19)
+- Done: `migrations/001_init.sql` — eight tables (`company`, `client`, `product`, `invoice`, `invoice_line`, `invoice_vat_group`, `sequence`, `setting`) with the CHECK constraints of `docs/PLAN.md` 159-166, `UNIQUE (kind, year, number)` so drafts keep `year`/`number` NULL, `ON DELETE CASCADE` on `invoice_line.invoice_id` and `invoice_vat_group.invoice_id`, `json_valid` as a table constraint on both snapshot columns, and every monetary column documented as integer millimes (VAT rates as basis points, quantities as thousandths, dates `YYYY-MM-DD`, timestamps ISO-8601 UTC).
+- Done: `src/main/db.ts` — `openDatabase(file, migrationsDir)`, `applyMigrations(db, migrationsDir)`, `appliedMigrations(db)`, `CURRENT_SCHEMA_VERSION`. `applyMigrations` turns on `PRAGMA foreign_keys = ON`, creates `schema_migrations (id INTEGER PRIMARY KEY, filename TEXT NOT NULL, applied_at TEXT NOT NULL)` if missing, then runs each unapplied `NNN_name.sql` in filename order inside its own transaction, recording id + filename + `new Date().toISOString()`. It refuses two files with the same numeric prefix (`Duplicate migration id 1: 001_a.sql and 001_b.sql`) and refuses a new file whose id is not above the highest applied id, so a migration can never be reordered after release. `PRAGMA foreign_keys` is set in code, never in the migration file (it is per connection).
+- Nullable on purpose: `invoice.year`, `invoice.number` (drafts), `issue_date`, `due_date`, `payment_method`, `stamp_duty`, `withholding`, `net_to_pay`, `client.tax_id/address/phone/email/contact_name/note`, `product.category_code/unit`, and every optional `invoice_line` field. No sign CHECK on `invoice.total_ttc` etc. because credit notes store negative totals (task 2.5) — RULES.md 10 forbids inventing that rule, so it is stated here instead.
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 7 files / 249 tests, 26 of them in `tests/db.test.ts`); `npm run lint` exits 0 with no problems. Negative proofs: deleting the `UNIQUE (kind, year, number)` line failed 1; `ON DELETE CASCADE` -> plain `REFERENCES` failed 2; `snapshot TEXT NOT NULL` -> nullable failed 1; `PRIMARY KEY (invoice_id, rate_bp)` -> `(invoice_id)` failed 1; removing the `if (id <= highestApplied) throw` guard failed 1; dropping `db.pragma('foreign_keys = ON')` failed 1. All restored byte-identical (`cmp` clean), suite green again.
+- Idempotency is proven by reopening a real file in `fs.mkdtempSync`: first `openDatabase` applies `001_init.sql`, `close()`, then reopening the same path applies `[]` and still holds exactly one `schema_migrations` row, plus a seeded-company test that survives close/reopen. An earlier version used `file:name?mode=memory&cache=shared` URIs; better-sqlite3 does not set `SQLITE_OPEN_URI`, so such a string is opened as a literal file name on disk — that probe produced junk files in the repository root (deleted) and a false pass, so it was dropped.
+- Dependencies added with the human's approval: `better-sqlite3` 13.2.0 (runtime), `@electron/rebuild` 4.2.1 and `@types/better-sqlite3` 9.6.0 (dev). Scripts added: `pretest: npm rebuild better-sqlite3` (exits 0, reinstalls the shipped N-API prebuild) and `predev: electron-rebuild -f -w better-sqlite3`. `npm test` and `npm run dev` were run alternating; `npm test` passes every time, `npm run dev` fails in `predev` — see `## Blocked tasks`.
+- Files: 5 (`migrations/001_init.sql` 106 lines, `src/main/db.ts` 86 lines, `tests/db.test.ts` 415 lines, `package.json` +2, `PROGRESS.md`), ~609 new lines. Over the ~150-line cap of RULES.md 12 and over the soft 3-file limit because the task is one schema plus its own verification and RULES.md 22 requires every exported function to be tested; `package.json` had to change for the native-module scripts. No file outside that list was touched (`src/main/index.ts` is unchanged; the database is not opened by the app yet — that is task 2.2).
+- Next: 2.2 (repositories), but `npm run dev` is blocked until the toolchain question above is answered.
+
 ## Open questions for the human
 
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
@@ -134,9 +146,10 @@ Write each `TODO(LEGAL)` or blocking question here, with the file and line where
 - `TODO(LEGAL)`: the client matricule is required only when the client is subject to the tax-existence declaration, and service providers and retailers have exceptions (`docs/PLAN.md` 20). Which client types must carry one? Only `client.type === 'company'` is required for now (`src/shared/mandatory-mentions.ts:133`); `individual` and `foreign` clients pass without a tax ID.
 - `TODO(LEGAL)`: what identification, if any, must a foreign client carry on the invoice? Any non-empty text is accepted without parsing (`src/shared/mandatory-mentions.ts:144`).
 - `TODO(LEGAL)`: for a flat-rate supplier no VAT rate is checked per line (`src/shared/mandatory-mentions.ts:195`). `docs/PLAN.md` 24 lists "VAT rate and VAT amount" as required mentions without saying what replaces them on a flat-rate invoice.
+- Gate 1 status: the human approved starting phase 2 without two real invoices, so the phase 1 calculations are accepted **provisionally**. A check against real invoices from the accountant is still REQUIRED before phase 5 (documents and output): until then `150 000 / 40 000 / 75 000 millime` and the withholding example are values from `docs/PLAN.md` 114-128 and 240-241, not measurements from a real invoice (recorded at `src/shared/tax-rules.ts:33` and `:42`, which still carry `value: null`).
 
 ## Blocked tasks
 
 If a check failed twice, write the task number, the error and what was tried.
 
-- (none yet)
+- 2.1 — `npm run dev` cannot start. `predev` runs `electron-rebuild -f -w better-sqlite3`, which ends with `Error: not found: make` (node-gyp), then `✖ Rebuild Failed / An unhandled error occurred inside electron-rebuild / node-gyp failed to rebuild '/home/bilelameur/Projects/millim/node_modules/better-sqlite3'`, exit 255. Tried: `rpm -q gcc make gcc-c++` (none installed) and `ls /usr/bin` for gcc/cc/clang/c++/g++/make (empty); `npm rebuild better-sqlite3` exits 0 and the whole suite passes in plain Node, because 13.2.0 ships N-API prebuilds (`node_modules/better-sqlite3/prebuilds/linux-x64.node`) — but `electron-rebuild` still calls node-gyp, which needs a C++ toolchain. Needs a human decision: install `gcc`, `gcc-c++` and `make` (`sudo dnf install @development-tools`), or approve removing the `predev` script and relying on the N-API prebuild.
