@@ -5,9 +5,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 1 (shared business logic), task 1.1 done.
-- Last completed task: 1.1 (`src/shared/money.ts`: `parseMoney`, `formatMillimes`, `divRoundHalfUp`)
-- Next task: 1.2
+- Phase: 1 (shared business logic), task 1.2 done.
+- Last completed task: 1.2 (`src/shared/tax-rules.ts`: `TaxRule`, `vatRates`, `stampDuty`, `withholding`, `getVatRates`, `isValidVatRate`, `listUnverifiedRules`)
+- Next task: 1.3
 
 ## Log
 
@@ -72,11 +72,23 @@ Add one entry per finished task, newest at the bottom. Format:
 - Files: 3 (`src/shared/money.ts` 75 lines, `tests/money.test.ts` 92 lines, `PROGRESS.md`), 167 new lines, at the RULES.md 2 limit.
 - Next: 1.2.
 
+### 1.2 Tax rules data (2026-12-19)
+- Done: `src/shared/tax-rules.ts` — `TaxRule<T>` (`id`, `label`, `value: T | null`, `source`, `verifiedByAccountant`, optional `note`), `vatRates` (1900 / 1300 / 700 basis points, source PwC), `stampDuty` and `withholding` as entries with `value: null`, plus `getVatRates()`, `isValidVatRate(bp)`, `listUnverifiedRules()`. Pure data, no Electron or database imports (RULES.md 22).
+- Nothing was invented (RULES.md 4): only the three rates from `docs/PLAN.md` 29 carry a value. `stampDuty` and `withholding` keep `value: null` with `TODO(LEGAL)` in both `source` (`'TODO(LEGAL): no verified source yet'`) and `note`, because no verified source exists yet — the questions already in `docs/PLAN.md` 252-253 point at this task. Labels reuse the plan's own wording (`TVA 19 %`, `Timbre fiscal`, `Retenue à la source`).
+- `listUnverifiedRules()` returns ids in declaration order and keeps an entry listed while `value === null`, so an unknown figure can never drop off the review list by being marked verified.
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 3 files / 80 tests, 23 of them in `tests/tax-rules.test.ts`); `npm run lint` exits 0 with no problems. Negative proofs: `1900` -> `19` failed 5 tests (rate list, id table, `isValidVatRate`, worked-example VAT 64 030 -> 640); dropping `|| rule.value === null` from the filter failed the `stamp-duty` case. Both restored.
+- Files: 3 (`src/shared/tax-rules.ts` 63 lines, `tests/tax-rules.test.ts` 113 lines, `PROGRESS.md`).
+- Next: 1.3.
+
 ## Open questions for the human
 
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
 
 - `docs/PLAN.md` now exists and provides the legal section. The question is resolved.
+- `TODO(LEGAL)`: stamp duty (timbre fiscal) — current amount and the exact conditions under which it applies (`src/shared/tax-rules.ts:33`, `stampDuty.value` is `null`).
+- `TODO(LEGAL)`: withholding at source — current rates, thresholds and which clients are withholding agents (`src/shared/tax-rules.ts:42`, `withholding.value` is `null`).
+- `TODO(LEGAL)`: which verified source should `source` carry for `stampDuty` and `withholding`? They currently hold the placeholder `'TODO(LEGAL): no verified source yet'` (`src/shared/tax-rules.ts:19`) rather than an unverified URL.
+- Are the three VAT rates confirmed for invoices issued now (the 7 % group change in the 2027 Finance Law was not final when checked, `docs/PLAN.md` 29)? Setting `verifiedByAccountant: true` on `vat-19` / `vat-13` / `vat-7` makes `listUnverifiedRules()` shorter, so it needs a human answer.
 
 ## Blocked tasks
 
