@@ -25,6 +25,29 @@ const TABLES = [
 
 const NOW = '2026-12-19T10:00:00.000Z'
 
+// Dummy test data, NOT tax rules. The numbers only have to be internally
+// consistent (150 000 + 40 000 = 190 000); 40 000 is deliberately not 19 % of
+// 150 000, and the 19 000 withholding has no verified rate behind it
+// (`withholding.value` is null in src/shared/tax-rules.ts). Nothing in this
+// file states what a real Tunisian invoice contains.
+const DUMMY_TOTALS = {
+  total_ht: 150000,
+  total_vat: 40000,
+  total_ttc: 190000,
+  stamp_duty: 0,
+  withholding: 19000,
+  net_to_pay: 171000
+} as const
+
+// The closed value sets enforced by the CHECK constraints of
+// migrations/001_init.sql. 'proforma', 'paid' and 'cancelled' were dropped in
+// 2.1b: a paid invoice stays 'issued' and gets paid_at, a cancelled invoice
+// stays 'issued' and is offset by a credit_note linked through
+// original_invoice_id.
+const INVOICE_KINDS = ['invoice', 'credit_note'] as const
+const INVOICE_STATUSES = ['draft', 'issued'] as const
+const REMOVED_VALUES = ['proforma', 'paid', 'cancelled'] as const
+
 // better-sqlite3 does not enable SQLITE_OPEN_URI, so a shared in-memory
 // database is not available: reopening a database is tested with a real file.
 const tempDirs: string[] = []
@@ -52,7 +75,9 @@ function open(uri = ':memory:'): Database.Database {
 
 /**
  * Minimal valid rows, in the shape issueInvoice() will write: one company
- * profile, one client, one issued 2026/1 invoice of 150 000 millimes HT.
+ * profile, one client, one issued 2026/1 invoice carrying the DUMMY_TOTALS
+ * amounts. See the note above DUMMY_TOTALS: those figures are test fixtures,
+ * not verified tax rules.
  */
 function seed(db: Database.Database): { clientId: number; invoiceId: number } {
   db.prepare(
@@ -72,16 +97,40 @@ function seed(db: Database.Database): { clientId: number; invoiceId: number } {
          company_snapshot, client_snapshot, total_ht, total_vat, total_ttc,
          stamp_duty, withholding, net_to_pay, payment_method, due_date, created_at
        ) VALUES ('invoice', 'issued', 2026, 1, '2026-12-19', '2026-12-19', ?, ?, ?,
-                 150000, 40000, 190000, 0, 19000, 171000, 'cash', '2027-01-18', ?)`
+                 ?, ?, ?, ?, ?, ?, 'cash', '2027-01-18', ?)`
     )
     .run(
       clientId,
       JSON.stringify({ legalName: 'Atelier Ben Ali', taxId: '1234567X/A/M/000' }),
       JSON.stringify({ name: 'Société Alfa' }),
+      DUMMY_TOTALS.total_ht,
+      DUMMY_TOTALS.total_vat,
+      DUMMY_TOTALS.total_ttc,
+      DUMMY_TOTALS.stamp_duty,
+      DUMMY_TOTALS.withholding,
+      DUMMY_TOTALS.net_to_pay,
       NOW
     ).lastInsertRowid
   // better-sqlite3 reports lastInsertRowid as number | bigint.
   return { clientId: Number(clientId), invoiceId: Number(invoiceId) }
+}
+
+/** One line-less invoice row, so a constraint test can name its own kind and status. */
+function insertInvoiceRow(
+  db: Database.Database,
+  clientId: number,
+  kind: string,
+  status: string
+): number {
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO invoice (kind, status, operation_date, client_id, company_snapshot,
+                              client_snapshot, total_ht, total_vat, total_ttc, created_at)
+         VALUES (?, ?, '2026-12-19', ?, '{}', '{}', 0, 0, 0, ?)`
+      )
+      .run(kind, status, clientId, NOW).lastInsertRowid
+  )
 }
 
 function count(db: Database.Database, sql: string, ...params: unknown[]): number {
@@ -192,47 +241,101 @@ describe('schema constraints', () => {
 
   it('stores the invoice totals as millime integers', () => {
     const { invoiceId } = seed(db)
-    expect(
-      db
-        .prepare(
-          `SELECT total_ht, total_vat, total_ttc, stamp_duty, withholding, net_to_pay
-           FROM invoice WHERE id = ?`
-        )
-        .get(invoiceId)
-    ).toEqual({
-      total_ht: 150000,
-      total_vat: 40000,
-      total_ttc: 190000,
-      stamp_duty: 0,
-      withholding: 19000,
-      net_to_pay: 171000
+    const row = db
+      .prepare(
+        `SELECT total_ht, total_vat, total_ttc, stamp_duty, withholding, net_to_pay
+         FROM invoice WHERE id = ?`
+      )
+      .get(invoiceId) as Record<keyof typeof DUMMY_TOTALS, number>
+    expect(row, 'the dummy amounts round-trip unchanged').toEqual(DUMMY_TOTALS)
+    for (const [column, value] of Object.entries(row)) {
+      expect(Number.isSafeInteger(value), `${column} is stored as an integer`).toBe(true)
+    }
+  })
+
+  it('accepts every kind x status pair of the closed sets', () => {
+    const { clientId } = seed(db)
+    for (const kind of INVOICE_KINDS) {
+      for (const status of INVOICE_STATUSES) {
+        insertInvoiceRow(db, clientId, kind, status)
+      }
+    }
+    const pairs = db
+      .prepare('SELECT kind, status FROM invoice ORDER BY kind, status')
+      .all() as { kind: string; status: string }[]
+    expect(pairs.map(({ kind, status }) => `${kind}/${status}`)).toEqual([
+      'credit_note/draft',
+      'credit_note/issued',
+      'invoice/draft',
+      'invoice/issued',
+      'invoice/issued' // the row created by seed()
+    ])
+  })
+
+  // 'proforma', 'paid' and 'cancelled' no longer exist (2.1b): a paid or
+  // cancelled invoice keeps status 'issued' and carries paid_at, or is offset
+  // by a credit_note through original_invoice_id.
+  it.each(REMOVED_VALUES)('rejects the removed value %s as a kind', (kind) => {
+    const { clientId } = seed(db)
+    for (const status of INVOICE_STATUSES) {
+      expect(() => insertInvoiceRow(db, clientId, kind, status), `kind ${kind}`).toThrow(
+        /CHECK constraint failed/
+      )
+    }
+  })
+
+  // 'paid_at' is written by updateInvoicePayment(); the invoice stays 'issued'.
+  it('records payment in paid_at while the status stays issued', () => {
+    const { invoiceId } = seed(db)
+    db.prepare('UPDATE invoice SET paid_at = ? WHERE id = ?').run(NOW, invoiceId)
+    expect(db.prepare('SELECT status, paid_at FROM invoice WHERE id = ?').get(invoiceId)).toEqual({
+      status: 'issued',
+      paid_at: NOW
     })
   })
 
-  it('rejects an unknown invoice status', () => {
+  // updateInvoiceStatus() only ever moves draft -> issued.
+  it('refuses a status update to a removed value', () => {
     const { clientId } = seed(db)
-    expect(() =>
-      db
-        .prepare(
-          `INSERT INTO invoice (kind, status, operation_date, client_id, company_snapshot,
-                                client_snapshot, total_ht, total_vat, total_ttc, created_at)
-           VALUES ('invoice', 'paid', '2026-12-19', ?, '{}', '{}', 0, 0, 0, ?)`
-        )
-        .run(clientId, NOW)
-    ).toThrow(/CHECK constraint failed/)
+    const draftId = insertInvoiceRow(db, clientId, 'invoice', 'draft')
+    for (const status of REMOVED_VALUES) {
+      expect(
+        () => db.prepare('UPDATE invoice SET status = ? WHERE id = ?').run(status, draftId),
+        `status ${status}`
+      ).toThrow(/CHECK constraint failed/)
+    }
+    expect(db.prepare('SELECT status FROM invoice WHERE id = ?').get(draftId)).toEqual({
+      status: 'draft'
+    })
   })
 
-  it('rejects an unknown invoice kind', () => {
-    const { clientId } = seed(db)
-    expect(() =>
-      db
-        .prepare(
-          `INSERT INTO invoice (kind, status, operation_date, client_id, company_snapshot,
-                                client_snapshot, total_ht, total_vat, total_ttc, created_at)
-           VALUES ('proforma', 'draft', '2026-12-19', ?, '{}', '{}', 0, 0, 0, ?)`
-        )
-        .run(clientId, NOW)
-    ).toThrow(/CHECK constraint failed/)
+  // issueCreditNote() writes kind 'credit_note' + original_invoice_id.
+  it('cancels through a credit note linked to the original invoice', () => {
+    const { clientId, invoiceId } = seed(db)
+    const creditId = db
+      .prepare(
+        `INSERT INTO invoice (kind, status, year, number, original_invoice_id, operation_date,
+                              client_id, company_snapshot, client_snapshot, total_ht, total_vat,
+                              total_ttc, created_at)
+         VALUES ('credit_note', 'issued', 2026, 1, ?, '2026-12-19', ?, ?, ?,
+                 ?, ?, ?, ?)`
+      )
+      .run(
+        invoiceId,
+        clientId,
+        JSON.stringify({ legalName: 'Atelier Ben Ali', taxId: '1234567X/A/M/000' }),
+        JSON.stringify({ name: 'Société Alfa' }),
+        -DUMMY_TOTALS.total_ht,
+        -DUMMY_TOTALS.total_vat,
+        -DUMMY_TOTALS.total_ttc,
+        NOW
+      ).lastInsertRowid
+    expect(db.prepare('SELECT original_invoice_id FROM invoice WHERE id = ?').get(creditId)).toEqual(
+      { original_invoice_id: invoiceId }
+    )
+    expect(db.prepare('SELECT status FROM invoice WHERE id = ?').get(invoiceId)).toEqual({
+      status: 'issued'
+    })
   })
 
   it('rejects an unknown company vat_regime', () => {
