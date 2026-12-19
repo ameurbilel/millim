@@ -1,50 +1,67 @@
 /**
- * Tunisian matricule fiscal parsing (task 1.4 of docs/PLAN.md).
+ * Tunisian matricule fiscal parsing (tasks 1.4 / 1.4b of docs/PLAN.md).
  *
- * Format, as far as our sources confirm it: a run of leading digits, one key
- * letter, then a category letter, a legal-form letter and a 3-digit establishment
- * number — written "1234567X/A/M/000" or "430900X A/M/000".
+ * Format: 13 characters — 7 digits, one key letter, one VAT code letter, one
+ * category code letter and a 3-digit establishment number, written
+ * "0430900X/A/M/000" or "430900X A/M/000". Matricules issued with 6 digits are
+ * completed with a leading 0, so "430900X" is the same person as "0430900X".
  *
  * No control-key arithmetic is checked: none of our sources gives the algorithm,
  * and inventing one is forbidden (RULES.md 14). This module only checks the shape
- * and reads the category letter.
+ * and reads the VAT code letter.
  */
 
 export type TaxIdParseResult =
   | {
       ok: true
+      /** Always 7 digits; a 6-digit input is padded with a leading 0. */
       digits: string
       keyLetter: string
-      category: string
-      formLetter: string
+      vatCode: string
+      categoryCode: string
       establishment: string
+      /** "DIGITS+KEY/VAT/CATEGORY/ESTABLISHMENT", e.g. "0430900X/A/M/000". */
       normalized: string
+      /** The same 13 characters without separators, e.g. "0430900XAM000". */
+      compact: string
+      /** The 8 characters a client is usually asked for: digits + key letter. */
+      short: string
       vatRegistered: boolean
+      /** True for establishment "000", the main establishment. */
+      isHeadOffice: boolean
     }
   | { ok: false; error: string }
 
 const reject = (error: string): TaxIdParseResult => ({ ok: false, error })
 
 /**
- * Category letter -> whether that category is registered for VAT.
- * TODO(LEGAL): confirm what each category letter means, and that A, B, D and P are
- * the VAT-registered ones while N is not.
+ * VAT code letter -> whether that code means registered for VAT.
+ * A = subject to VAT, B = by option, P = partial, D = partial by option,
+ * N = not subject.
  */
-const VAT_BY_CATEGORY: Record<string, boolean> = { A: true, B: true, D: true, P: true, N: false }
+const VAT_BY_CODE: Record<string, boolean> = { A: true, B: true, D: true, P: true, N: false }
 
-const CATEGORY_LETTERS = Object.keys(VAT_BY_CATEGORY).join(', ')
+/**
+ * Category code letter: M = company, C = trader or industrialist,
+ * P = liberal profession, N = employer not subject, E = secondary establishment.
+ * TODO(LEGAL): confirm this list of category codes.
+ */
+const CATEGORY_CODES: Record<string, string> = { M: 'company', C: 'trader', P: 'liberal', N: 'employer', E: 'secondary' }
+
+const VAT_CODE_LETTERS = Object.keys(VAT_BY_CODE).join(', ')
+const CATEGORY_CODE_LETTERS = Object.keys(CATEGORY_CODES).join(', ')
 
 /**
  * Parse a matricule fiscal. Letters are uppercased, surrounding spaces are dropped
  * and the parts may be separated by slashes, by spaces, by both, or by nothing at
- * all: "430900X A/M/000", "430900X/A/M/000" and "430900XAM000" are the same
- * identifier. `normalized` is always "DIGITS+KEY/CATEGORY/FORM/ESTABLISHMENT",
- * for example "430900X/A/M/000".
+ * all: "430900X A/M/000", "0430900X/A/M/000" and "430900XAM000" are the same
+ * identifier. `normalized` always shows 7 digits, so "430900X A/M/000" gives
+ * "0430900X/A/M/000".
  *
  * Rejected: empty text, characters other than digits, letters, spaces and slashes,
- * a digit run that is not 6 or 7 long, a key or legal-form letter that is not a
- * single A-Z, a category letter outside A, B, D, P, N, and an establishment number
- * that is not exactly 3 digits.
+ * a digit run that is not 6 or 7 long, a key letter that is not a single A-Z, a VAT
+ * code letter outside A, B, D, P, N, a category code letter outside M, C, P, N, E,
+ * and an establishment number that is not exactly 3 digits.
  */
 export function parseTaxId(input: string): TaxIdParseResult {
   const text = input.trim()
@@ -56,52 +73,62 @@ export function parseTaxId(input: string): TaxIdParseResult {
   }
 
   // Separators carry no information, so the identifier is read compactly.
-  const compact = upper.replace(/[ /]+/g, '')
+  const written = upper.replace(/[ /]+/g, '')
 
-  // TODO(LEGAL): confirm 6 or 7 digits — our sources disagree.
-  const digits = /^\d+/.exec(compact)?.[0] ?? ''
-  if (digits.length !== 6 && digits.length !== 7) {
+  // 6-digit matricules are the old form of the same number: pad them to 7.
+  const writtenDigits = /^\d+/.exec(written)?.[0] ?? ''
+  if (writtenDigits.length !== 6 && writtenDigits.length !== 7) {
     return reject(
-      `matricule fiscal "${text}": must start with 6 or 7 digits, found ${digits === '' ? 'none' : `"${digits}"`}`,
+      `matricule fiscal "${text}": must start with 6 or 7 digits, found ${writtenDigits === '' ? 'none' : `"${writtenDigits}"`}`,
     )
   }
+  const digits = writtenDigits.length === 6 ? `0${writtenDigits}` : writtenDigits
 
-  let rest = compact.slice(digits.length)
+  let rest = written.slice(writtenDigits.length)
 
+  // TODO(LEGAL): reportedly the letters I, O and U are never used; confirm before restricting.
   const keyLetter = /^[A-Z]/.exec(rest)?.[0]
   if (keyLetter === undefined) {
     return reject(`matricule fiscal "${text}": the digits must be followed by a single key letter A-Z`)
   }
   rest = rest.slice(1)
 
-  const category = rest.charAt(0)
-  const vatRegistered = VAT_BY_CATEGORY[category]
+  const vatCode = rest.charAt(0)
+  const vatRegistered = VAT_BY_CODE[vatCode]
   if (vatRegistered === undefined) {
-    const found = category === '' ? 'nothing' : `"${category}"`
-    return reject(`matricule fiscal "${text}": category letter must be one of ${CATEGORY_LETTERS}, found ${found}`)
+    return reject(
+      `matricule fiscal "${text}": VAT code letter must be one of ${VAT_CODE_LETTERS}, found ${vatCode === '' ? 'nothing' : `"${vatCode}"`}`,
+    )
   }
   rest = rest.slice(1)
 
-  // TODO(LEGAL): confirm the allowed letters of the key and of the legal form.
-  const formLetter = /^[A-Z]/.exec(rest)?.[0]
-  if (formLetter === undefined) {
-    return reject(`matricule fiscal "${text}": the category letter must be followed by a single legal-form letter A-Z`)
+  const categoryCode = rest.charAt(0)
+  if (CATEGORY_CODES[categoryCode] === undefined) {
+    return reject(
+      `matricule fiscal "${text}": category code letter must be one of ${CATEGORY_CODE_LETTERS}, found ${categoryCode === '' ? 'nothing' : `"${categoryCode}"`}`,
+    )
   }
+  rest = rest.slice(1)
 
-  const establishment = rest.slice(1)
+  const establishment = rest
   if (!/^\d{3}$/.test(establishment)) {
-    const found = establishment === '' ? 'nothing' : `"${establishment}"`
-    return reject(`matricule fiscal "${text}": establishment number must be exactly 3 digits, found ${found}`)
+    return reject(
+      `matricule fiscal "${text}": establishment number must be exactly 3 digits, found ${establishment === '' ? 'nothing' : `"${establishment}"`}`,
+    )
   }
 
+  const compact = `${digits}${keyLetter}${vatCode}${categoryCode}${establishment}`
   return {
     ok: true,
     digits,
     keyLetter,
-    category,
-    formLetter,
+    vatCode,
+    categoryCode,
     establishment,
-    normalized: `${digits}${keyLetter}/${category}/${formLetter}/${establishment}`,
+    normalized: `${digits}${keyLetter}/${vatCode}/${categoryCode}/${establishment}`,
+    compact,
+    short: `${digits}${keyLetter}`,
     vatRegistered,
+    isHeadOffice: establishment === '000',
   }
 }

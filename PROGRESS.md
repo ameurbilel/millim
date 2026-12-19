@@ -5,8 +5,8 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 
 ## Current status
 
-- Phase: 1 (shared business logic), task 1.4 done.
-- Last completed task: 1.4 (`src/shared/tax-id.ts`: `TaxIdParseResult`, `parseTaxId` — matricule fiscal parsing)
+- Phase: 1 (shared business logic), task 1.4b done.
+- Last completed task: 1.4b (`src/shared/tax-id.ts`: 13-character matricule — `vatCode`, `categoryCode`, `compact`, `short`, `isHeadOffice`, 6-digit padding)
 - Next task: 1.5 (`src/shared/mandatory-mentions.ts`)
 
 ## Log
@@ -98,6 +98,16 @@ Add one entry per finished task, newest at the bottom. Format:
 - Files: 3 (`src/shared/tax-id.ts` 107 lines, `tests/tax-id.test.ts` 143 lines, `PROGRESS.md`), 250 new lines. Over the ~150-line cap of RULES.md 12 because the task's own check (`docs/PLAN.md` 150) is "tests with valid and invalid examples supplied by the human" and RULES.md 22 requires every function to be tested; no file outside that list was touched.
 - Next: 1.5.
 
+### 1.4b Tax id 13-character form (2026-12-19)
+- Done: `src/shared/tax-id.ts` and `tests/tax-id.test.ts` rewritten to the 13-character matricule (7 digits + key letter + VAT code letter + category code letter + 3-digit establishment); no other file needed a change because nothing outside those two files imports `parseTaxId`.
+- Renamed fields: `category` -> `vatCode`, `formLetter` -> `categoryCode`. `VAT_BY_CATEGORY` is now `VAT_BY_CODE` (line 42) with the meanings supplied by the human: A subject to VAT, B by option, P partial, D partial by option, N not subject; `vatRegistered` is true for A, B, D, P and false for N.
+- `CATEGORY_CODES` (line 49) restricts the category code letter to M (company), C (trader or industrialist), P (liberal profession), N (employer not subject) and E (secondary establishment). `Z` and `X` are now rejected as category codes, and `E` is rejected as a VAT code.
+- Digits: still accepted as 6 or 7 as written, but a 6-digit number is completed with a leading 0, so `normalized` always shows 7 digits — `"430900X A/M/000"` gives `"0430900X/A/M/000"`, while `"1234567X/A/M/000"` stays unpadded. New result fields: `digits` (always 7), `compact` (13 characters, no separators, e.g. `"0430900XAM000"`), `short` (8 characters, digits + key letter, e.g. `"0430900X"`), `isHeadOffice` (`true` for establishment `000`, false for `001`, `021`, `999`).
+- Key letter unchanged: any single A-Z. A `TODO(LEGAL)` comment (line 89) records that the letters I, O and U are reportedly never used, and it is not restricted until that is confirmed. Control-key arithmetic is still not verified (RULES.md 14).
+- Check: `npm run typecheck && npm test` -> both exit 0 (vitest: 5 files / 178 tests, 56 of them in `tests/tax-id.test.ts`); `npm run lint` exits 0 with no problems. Negative proofs: dropping the 6-digit padding failed 15 tests; adding `Z: 'unknown'` to `CATEGORY_CODES` failed 3; inverting `isHeadOffice` failed 9; dropping the key letter from `short` failed 8. All restored byte-identical (`cmp` clean), suite green again.
+- Files: 3 (`src/shared/tax-id.ts` 134 lines, `tests/tax-id.test.ts` 200 lines, `PROGRESS.md`), 141 changed code lines (107 -> 134 and 143 -> 200). Inside the ~150-line cap of RULES.md 12 and the 3-file limit.
+- Next: 1.5.
+
 ## Open questions for the human
 
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
@@ -107,9 +117,10 @@ Write each `TODO(LEGAL)` or blocking question here, with the file and line where
 - `TODO(LEGAL)`: withholding at source — current rates, thresholds and which clients are withholding agents (`src/shared/tax-rules.ts:42`, `withholding.value` is `null`).
 - `TODO(LEGAL)`: which verified source should `source` carry for `stampDuty` and `withholding`? They currently hold the placeholder `'TODO(LEGAL): no verified source yet'` (`src/shared/tax-rules.ts:19`) rather than an unverified URL.
 - Are the three VAT rates confirmed for invoices issued now (the 7 % group change in the 2027 Finance Law was not final when checked, `docs/PLAN.md` 29)? Setting `verifiedByAccountant: true` on `vat-19` / `vat-13` / `vat-7` makes `listUnverifiedRules()` shorter, so it needs a human answer.
-- `TODO(LEGAL)`: is the matricule fiscal number always 6 or 7 digits, or can it be longer? `src/shared/tax-id.ts:61` accepts only 6 or 7.
-- `TODO(LEGAL)`: which letters are legal for the key letter and for the legal-form letter? `src/shared/tax-id.ts:85` accepts any single A-Z; the check digit is not verified at all because no algorithm is documented in `docs/PLAN.md`.
-- `TODO(LEGAL)`: what do the category letters mean, and are A, B, D, P the VAT-registered ones with N the only non-registered one? That table is `VAT_BY_CATEGORY` at `src/shared/tax-id.ts:33` and drives `vatRegistered`, which phase 4 will use for the e-invoicing scope.
+- Resolved by the human in 1.4b: the matricule fiscal is 13 characters (7 digits + key letter + VAT code letter + category code letter + 3-digit establishment number) and an old 6-digit number is completed with a leading 0, which `parseTaxId` does at `src/shared/tax-id.ts:85`.
+- Resolved by the human in 1.4b: the VAT code letters are A subject to VAT, B by option, P partial, D partial by option, N not subject; that is `VAT_BY_CODE` at `src/shared/tax-id.ts:42` and it drives `vatRegistered`, which phase 4 will use for the e-invoicing scope.
+- `TODO(LEGAL)`: confirm the category code list M, C, P, N, E and their meanings (M company, C trader or industrialist, P liberal profession, N employer not subject, E secondary establishment) — `src/shared/tax-id.ts:47`, table at line 49.
+- `TODO(LEGAL)`: are the key letters I, O and U really never used, and are the other A-Z letters all legal? `src/shared/tax-id.ts:89` accepts any single A-Z. The control-key (clé) algorithm is still undocumented in `docs/PLAN.md`, so no check digit is computed.
 
 ## Blocked tasks
 
