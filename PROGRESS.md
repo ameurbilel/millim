@@ -6,7 +6,7 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 ## Current status
 
 - Phase: 0 (project setup)
-- Last completed task: 0.3 (secure window, `ping` IPC handler, contextBridge preload, typed `window.api`)
+- Last completed task: 0.3 follow-up (deleted `tests/dummy.test.ts`)
 - Next task: 0.4
 
 ## Log
@@ -51,6 +51,12 @@ Add one entry per finished task, newest at the bottom. Format:
 - `sandbox: true` works: the preload only needs `electron` (`contextBridge`, `ipcRenderer`) and electron-vite builds it as CJS with `externalizeDepsPlugin()`, so no Node builtin module is required in the sandboxed preload.
 - New test `tests/types.test.ts` checks the shape of `window.api` without Electron: `expectTypeOf` assertions on `MillimApi`, its parameters and its `Promise<'pong'>` return type. They are enforced by `npm run typecheck` (tests/ is in `tsconfig.node.json`): temporarily changing `Pong` to `'ping'` produced `tests/types.test.ts(17,70): error TS2344` and the file was restored.
 - Split (RULES.md 2 cap is 3 files, this task needed 5): 0.3a main process (window options + `ping` handler), 0.3b preload bridge + shared `MillimApi` type, 0.3c renderer call + type-shape test. Kept as one commit because the four sides only work together; `npm run dev` cannot show "pong" with a partial bridge.
+- Next: 0.3 follow-up.
+
+### 0.3 follow-up Drop the dummy test (2026-12-19)
+- Done: deleted `tests/dummy.test.ts`; the vitest wiring is now proven by the real bridge test `tests/types.test.ts`.
+- Check: `npm run typecheck && npm test && npm run lint` -> all three exit 0 (vitest: 1 file / 3 tests).
+- Task-size policy confirmed by the human: the 3-file limit of RULES.md 2 is soft when one working slice genuinely needs more files (the reason stays recorded in the log entry); the ~150 changed-line cap is firm. Also confirmed: every `PROGRESS.md` edit ships in the commit it describes.
 - Next: 0.4.
 
 ## Open questions for the human
@@ -58,7 +64,6 @@ Add one entry per finished task, newest at the bottom. Format:
 Write each `TODO(LEGAL)` or blocking question here, with the file and line where it appears.
 
 - `docs/PLAN.md` now exists and provides the legal section. The question is resolved.
-- `tests/dummy.test.ts` (`expect(true).toBe(true)`) is now covered by the real bridge test in `tests/types.test.ts`. Delete it, or keep it as the placeholder that proves the vitest wiring?
 
 ## Blocked tasks
 
