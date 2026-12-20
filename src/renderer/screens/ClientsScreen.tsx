@@ -82,6 +82,7 @@ export function ClientsScreen(): JSX.Element {
           type="search"
           className={styles.search}
           placeholder={t('clients.searchPlaceholder')}
+          maxLength={100}
           aria-label={t('common.search')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}

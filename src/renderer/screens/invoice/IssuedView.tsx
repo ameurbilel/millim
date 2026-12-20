@@ -2,7 +2,7 @@ import { useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
 import type { InvoiceDocument } from '@shared/documents'
 import { call } from '../../api'
-import { date, money, percent, quantity } from '../../format'
+import { date, displayQuantity, money, percent } from '../../format'
 import { useQuery } from '../../hooks'
 import { useI18n } from '../../i18n'
 import { useRouter } from '../../router'
@@ -278,7 +278,7 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
                 <tr key={line.position}>
                   <td>{line.position}</td>
                   <td>{line.description}</td>
-                  <td className={ui.num}>{quantity(line.quantityThousandths)}</td>
+                  <td className={ui.num}>{displayQuantity(line.quantityThousandths)}</td>
                   <td className={ui.num}>{money(line.unitPriceMillimes)}</td>
                   <td className={ui.num}>{line.discountBp === 0 ? '—' : percent(line.discountBp)}</td>
                   <td className={ui.num}>{line.vatRateBp === null ? t('invoices.totals.noVat') : percent(line.vatRateBp)}</td>

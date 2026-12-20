@@ -73,12 +73,22 @@ export function Field({ label, error, hint, required, className, children }: Fie
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean; numeric?: boolean }
 
-export function TextInput({ invalid, numeric, className, ...rest }: InputProps): JSX.Element {
-  return <input className={cx(styles.input, invalid === true && styles.invalid, numeric === true && styles.number, className)} {...rest} />
+/**
+ * Free text takes its direction from what is typed (`dir="auto"`), so a French address
+ * stays in order inside the Arabic interface; numeric fields follow the page.
+ */
+export function TextInput({ invalid, numeric, className, dir, ...rest }: InputProps): JSX.Element {
+  return (
+    <input
+      dir={dir ?? (numeric === true ? undefined : 'auto')}
+      className={cx(styles.input, invalid === true && styles.invalid, numeric === true && styles.number, className)}
+      {...rest}
+    />
+  )
 }
 
-export function TextArea({ invalid, className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }): JSX.Element {
-  return <textarea className={cx(styles.input, invalid === true && styles.invalid, className)} {...rest} />
+export function TextArea({ invalid, className, dir, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }): JSX.Element {
+  return <textarea dir={dir ?? 'auto'} className={cx(styles.input, invalid === true && styles.invalid, className)} {...rest} />
 }
 
 export function Select({ invalid, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }): JSX.Element {

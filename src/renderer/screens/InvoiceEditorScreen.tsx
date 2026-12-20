@@ -276,6 +276,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
       ) : (
         Object.keys(errors).length > 0 && <Banner tone="error">{t('errors.validation')}</Banner>
       )}
+      <ErrorBanner error={clients.error ?? products.error} />
       {mentions.length > 0 && <ErrorBanner error={new ApiError({ code: 'MISSING_MENTIONS', message: '', mentions })} />}
 
       <Card title={t('editor.details')}>
@@ -469,7 +470,11 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
                         variant="ghost"
                         aria-label={t('editor.removeLine', { line: index + 1 })}
                         title={t('editor.removeLine', { line: index + 1 })}
-                        onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}
+                        onClick={() => {
+                          // Cell errors are keyed by line position; removing a line shifts them.
+                          setErrors({})
+                          setLines((current) => current.filter((item) => item.key !== line.key))
+                        }}
                       >
                         ✕
                       </Button>

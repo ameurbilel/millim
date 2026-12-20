@@ -75,6 +75,7 @@ export function ProductsScreen(): JSX.Element {
           type="search"
           className={styles.search}
           placeholder={t('products.searchPlaceholder')}
+          maxLength={100}
           aria-label={t('common.search')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
