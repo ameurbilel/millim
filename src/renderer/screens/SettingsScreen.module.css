@@ -1,0 +1,106 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--border);
+}
+
+.subTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 2px;
+  padding-inline: 10px 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.addRate {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-inline-size: 420px;
+}
+
+.addButton {
+  margin-block-start: 23px;
+}
+
+.note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.error {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.previewLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.previewValues {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  text-align: start;
+}
+
+.text {
+  margin: 0;
+}
+
+.pathRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.path {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

@@ -15,6 +15,7 @@
 
 import type Database from 'better-sqlite3'
 import { productInputSchema, type Product, type ProductFields } from '../../shared/schemas'
+import { AppError } from '../errors'
 import { likePattern } from './like'
 import { getTaxConfig } from './settings'
 
@@ -79,7 +80,7 @@ function readProduct(db: Database.Database, id: number): ProductRow | null {
 /** Read it again after a write, so the caller always sees what the database holds. */
 function requireProduct(db: Database.Database, id: number): Product {
   const row = readProduct(db, id)
-  if (row === null) throw new Error(`no product with id ${id}`)
+  if (row === null) throw new AppError('NOT_FOUND', `no product with id ${id}`)
   return toProduct(row)
 }
 

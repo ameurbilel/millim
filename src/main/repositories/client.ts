@@ -10,6 +10,7 @@
 
 import type Database from 'better-sqlite3'
 import { clientInputSchema, type Client, type ClientFields } from '../../shared/schemas'
+import { AppError } from '../errors'
 import { likePattern } from './like'
 
 /** Columns of `client`, in the order the statements below return them. */
@@ -92,7 +93,7 @@ function readClient(db: Database.Database, id: number): ClientRow | null {
 /** Read it again after a write, so the caller always sees what the database holds. */
 function requireClient(db: Database.Database, id: number): Client {
   const row = readClient(db, id)
-  if (row === null) throw new Error(`no client with id ${id}`)
+  if (row === null) throw new AppError('NOT_FOUND', `no client with id ${id}`)
   return toClient(row)
 }
 
@@ -148,10 +149,11 @@ export function listClients(db: Database.Database, options: { search?: string } 
  */
 export function deleteClient(db: Database.Database, id: number): void {
   const row = readClient(db, id)
-  if (row === null) throw new Error(`no client with id ${id}`)
+  if (row === null) throw new AppError('NOT_FOUND', `no client with id ${id}`)
   const { n } = db.prepare(COUNT_INVOICES_FOR_CLIENT).get({ id }) as { n: number }
   if (n > 0) {
-    throw new Error(
+    throw new AppError(
+      'CONFLICT',
       `cannot delete client "${row.name}" (id ${id}): ${n} invoice${n === 1 ? '' : 's'} reference${n === 1 ? 's' : ''} it`
     )
   }
