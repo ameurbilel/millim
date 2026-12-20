@@ -10,10 +10,7 @@
 
 import { z } from 'zod'
 import { parseTaxId } from './tax-id'
-import { getVatRates, isValidVatRate } from './tax-rules'
-
-export const VAT_REGIMES = ['real', 'flat_rate'] as const
-export type VatRegime = (typeof VAT_REGIMES)[number]
+import { isValidVatRate, VAT_REGIMES, type VatRegime } from './tax-rules'
 
 /**
  * A matricule fiscal, accepted in any of the written forms of `parseTaxId` and
@@ -145,7 +142,9 @@ export const clientInputSchema = z
     address: z.string().trim().min(1, { message: 'address is required' }),
     taxId: optionalClientTaxId,
     email: optionalEmail,
-    phone: optionalText
+    phone: optionalText,
+    /** The client withholds tax at source (`TaxConfig.withholding`); absent means no. */
+    withholdingAgent: z.boolean().optional().transform((value) => value === true)
   })
   .superRefine((data, ctx) => {
     if (data.type === 'foreign' || data.taxId === null) return
@@ -173,6 +172,7 @@ export type Client = {
   address: string
   email: string | null
   phone: string | null
+  withholdingAgent: boolean
   /** ISO-8601 UTC timestamp, written once by `createClient` and never updated. */
   createdAt: string
 }
@@ -185,6 +185,7 @@ export type ClientFields = {
   address: string
   email: string | null
   phone: string | null
+  withholdingAgent: boolean
 }
 
 /**
@@ -207,38 +208,46 @@ const unitPriceMillimesSchema = z
   })
 
 /**
- * A VAT rate in basis points. Only the rates `src/shared/tax-rules.ts` declares are
- * accepted — 19 (1900), 13 (1300) and 7 (700) — and the message lists exactly those,
- * because no other rate exists to offer (RULES.md 14).
+ * A VAT rate in basis points. Only the configured rates (`TaxConfig.vatRatesBp`, the
+ * `tax.config` setting seeded from `src/shared/tax-rules.ts`) are accepted, and the
+ * message lists exactly those, because no other rate exists to offer (RULES.md 14).
  */
-const vatRateBpSchema = z
-  .number({ message: 'VAT rate must be a number of basis points' })
-  .superRefine((value, ctx) => {
+export function vatRateBpSchema(vatRatesBp: readonly number[]) {
+  return z.number({ message: 'VAT rate must be a number of basis points' }).superRefine((value, ctx) => {
     if (!Number.isSafeInteger(value)) {
       ctx.addIssue({ code: 'custom', message: 'VAT rate must be a whole number of basis points' })
-    } else if (!isValidVatRate(value)) {
+    } else if (!isValidVatRate(value, vatRatesBp)) {
       ctx.addIssue({
         code: 'custom',
-        message: `VAT rate must be one of the rates of src/shared/tax-rules.ts: ${getVatRates().join(', ')} basis points`
+        message: `VAT rate must be one of the configured rates: ${vatRatesBp.join(', ')} basis points`
       })
     }
   })
+}
 
 /**
  * A product of the catalog (`product` table, `migrations/001_init.sql` 38-44). `unit`
  * is free text — "pièce", "heure", "jour" — because the plan lists examples and no
  * closed set; absent or blank becomes `null`. The unit price and the VAT rate belong to
- * the product so a line copied from it can be priced without a second question.
+ * the product so a line copied from it can be priced without a second question. The
+ * rate is checked against the configured list, so the schema is built per list.
  */
-export const productInputSchema = z.object({
-  label: z.string().trim().min(1, { message: 'product label is required' }),
-  unit: optionalText,
-  unitPriceMillimes: unitPriceMillimesSchema,
-  vatRateBp: vatRateBpSchema
-})
+export function productInputSchema(vatRatesBp: readonly number[]) {
+  return z.object({
+    label: z.string().trim().min(1, { message: 'product label is required' }),
+    unit: optionalText,
+    unitPriceMillimes: unitPriceMillimesSchema,
+    vatRateBp: vatRateBpSchema(vatRatesBp)
+  })
+}
 
 /** What a caller may submit; `unit` may be absent or blank. */
-export type ProductInput = z.input<typeof productInputSchema>
+export type ProductInput = {
+  label: string
+  unit?: string
+  unitPriceMillimes: number
+  vatRateBp: number
+}
 
 /** A product row as the app reads it. */
 export type Product = {
@@ -258,3 +267,70 @@ export type ProductFields = {
   unitPriceMillimes: number
   vatRateBp: number
 }
+
+const MAX_BP = 10000
+
+/** A whole number of millimes, 0 or more, that JavaScript represents exactly. */
+const millimesSchema = z
+  .number({ message: 'amount must be a number of millimes' })
+  .refine((value) => Number.isSafeInteger(value) && value >= 0, {
+    message: 'amount must be a whole, non-negative number of millimes'
+  })
+
+/**
+ * The `tax.config` setting (`TaxConfig` of `src/shared/tax-rules.ts`): the VAT rates
+ * the app offers, the stamp duty added to each invoice and the withholding at source.
+ * `null` switches the stamp duty or the withholding off. The human edits this in
+ * Settings when a Finance Law changes a figure, so no figure lives in code.
+ */
+export const taxConfigSchema = z.object({
+  vatRatesBp: z
+    .array(
+      z
+        .number({ message: 'VAT rate must be a number of basis points' })
+        .refine((value) => Number.isSafeInteger(value) && value >= 0 && value <= MAX_BP, {
+          message: 'VAT rate must be a whole number of basis points between 0 and 10000'
+        })
+    )
+    .min(1, { message: 'at least one VAT rate is required' })
+    .refine((rates) => new Set(rates).size === rates.length, { message: 'VAT rates must be distinct' })
+    .transform((rates) => [...rates].sort((a, b) => b - a)),
+  stampDutyMillimes: millimesSchema.nullable(),
+  withholding: z
+    .object({
+      rateBp: z
+        .number({ message: 'withholding rate must be a number of basis points' })
+        .refine((value) => Number.isSafeInteger(value) && value > 0 && value <= MAX_BP, {
+          message: 'withholding rate must be a whole number of basis points between 1 and 10000'
+        }),
+      thresholdMillimes: millimesSchema
+    })
+    .nullable()
+})
+
+/** Prefixes are printed on the invoice and in the PDF file name: short, no control characters. */
+const prefixSchema = z
+  .string()
+  .trim()
+  .max(12, { message: 'prefix must be at most 12 characters' })
+  .regex(/^[0-9A-Za-z_\-./ ]*$/, { message: 'prefix may only use letters, digits, spaces and - _ . /' })
+
+/** The `numbering.format` setting (`NumberFormat` of `src/shared/numbering.ts`). */
+export const numberFormatSchema = z
+  .object({
+    invoicePrefix: prefixSchema,
+    creditNotePrefix: prefixSchema,
+    digits: z
+      .number({ message: 'digits must be a number' })
+      .refine((value) => Number.isInteger(value) && value >= 1 && value <= 8, {
+        message: 'digits must be a whole number between 1 and 8'
+      })
+  })
+  .refine((format) => format.invoicePrefix !== format.creditNotePrefix, {
+    path: ['creditNotePrefix'],
+    message: 'invoices and credit notes need different prefixes so their numbers cannot be confused'
+  })
+
+export const LANGUAGES = ['fr', 'ar'] as const
+export type Language = (typeof LANGUAGES)[number]
+export const languageSchema = z.enum(LANGUAGES)

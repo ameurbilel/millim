@@ -37,11 +37,11 @@ describe('tax-rules: VAT rates', () => {
   })
 
   it.each([1900, 1300, 700])('accepts the rate %i', (bp) => {
-    expect(isValidVatRate(bp)).toBe(true)
+    expect(isValidVatRate(bp, getVatRates())).toBe(true)
   })
 
   it.each([2000, 19, 13000, 0, -1900, 700.5])('rejects %i', (bp) => {
-    expect(isValidVatRate(bp)).toBe(false)
+    expect(isValidVatRate(bp, getVatRates())).toBe(false)
   })
 
   it.each(vatRates.map((rule) => rule.id))('%s stores a positive integer rate', (id) => {

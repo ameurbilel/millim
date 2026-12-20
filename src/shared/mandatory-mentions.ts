@@ -12,6 +12,7 @@
 
 import { isValidVatRate } from './tax-rules'
 import { parseTaxId } from './tax-id'
+import { isCalendarDate } from './dates'
 
 export type DraftInvoice = {
   invoiceNumber?: string
@@ -30,7 +31,7 @@ export type DraftInvoice = {
   lines: {
     description?: string
     unitPriceMillimes?: number
-    vatRateBp?: number
+    vatRateBp?: number | null
   }[]
 }
 
@@ -47,22 +48,13 @@ export type MandatoryMentionsOptions = {
    * is true. `issueInvoice()` (task 2.4) passes it.
    */
   requireNumber?: boolean
+  /** The configured VAT rates (`TaxConfig.vatRatesBp`); a real-regime line must use one. */
+  vatRatesBp: readonly number[]
 }
 
 /** A text mention exists only when the field holds something other than spaces. */
 function hasText(value: string | undefined): value is string {
   return value !== undefined && value.trim() !== ''
-}
-
-/** `2026-02-30` is a well-formed string but not a date, so the parts are rebuilt. */
-function isCalendarDate(value: string | undefined): boolean {
-  if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [year, month, day] = value.split('-').map(Number)
-  if (year === undefined || month === undefined || day === undefined) return false
-  const date = new Date(Date.UTC(year, month - 1, day))
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  )
 }
 
 /** Millimes are integers (RULES.md 15); 0 is allowed, negatives and fractions are not. */
@@ -76,7 +68,7 @@ function mention(code: string, field: string, message: string): MissingMention {
 
 export function checkMandatoryMentions(
   draft: DraftInvoice,
-  options: MandatoryMentionsOptions = {},
+  options: MandatoryMentionsOptions,
 ): MissingMention[] {
   const missing: MissingMention[] = []
 
@@ -182,7 +174,7 @@ export function checkMandatoryMentions(
       )
     }
     if (draft.supplier.vatRegime === 'real') {
-      if (!isValidVatRate(line.vatRateBp ?? Number.NaN)) {
+      if (!isValidVatRate(line.vatRateBp ?? Number.NaN, options.vatRatesBp)) {
         missing.push(
           mention(
             'LINE_VAT_RATE',

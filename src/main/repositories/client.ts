@@ -21,16 +21,17 @@ type ClientRow = {
   address: string
   email: string | null
   phone: string | null
+  withholding_agent: number
   created_at: string
 }
 
-const COLUMNS = 'id, type, name, tax_id, address, email, phone, created_at'
+const COLUMNS = 'id, type, name, tax_id, address, email, phone, withholding_agent, created_at'
 
 const SELECT_CLIENT = `SELECT ${COLUMNS} FROM client WHERE id = @id`
 
 const INSERT_CLIENT = `
-  INSERT INTO client (type, name, tax_id, address, email, phone, created_at)
-  VALUES (@type, @name, @taxId, @address, @email, @phone, @createdAt)
+  INSERT INTO client (type, name, tax_id, address, email, phone, withholding_agent, created_at)
+  VALUES (@type, @name, @taxId, @address, @email, @phone, @withholdingAgent, @createdAt)
 `
 
 // `created_at` is absent on purpose: it is written once by `createClient` and never
@@ -38,7 +39,8 @@ const INSERT_CLIENT = `
 // added to `clientInputSchema` without a column here fails loudly.
 const UPDATE_CLIENT = `
   UPDATE client
-  SET type = @type, name = @name, tax_id = @taxId, address = @address, email = @email, phone = @phone
+  SET type = @type, name = @name, tax_id = @taxId, address = @address, email = @email, phone = @phone,
+      withholding_agent = @withholdingAgent
   WHERE id = @id
 `
 
@@ -72,8 +74,14 @@ function toClient(row: ClientRow): Client {
     address: row.address,
     email: row.email,
     phone: row.phone,
+    withholdingAgent: row.withholding_agent === 1,
     createdAt: row.created_at
   }
+}
+
+/** SQLite has no boolean: the flag is bound as 0 or 1 (`CHECK (withholding_agent IN (0, 1))`). */
+function toParams(data: ClientFields): Omit<ClientFields, 'withholdingAgent'> & { withholdingAgent: 0 | 1 } {
+  return { ...data, withholdingAgent: data.withholdingAgent ? 1 : 0 }
 }
 
 /** `null` when the row does not exist. */
@@ -101,7 +109,7 @@ export function getClient(db: Database.Database, id: number): Client | null {
 export function createClient(db: Database.Database, input: unknown): Client {
   const data: ClientFields = clientInputSchema.parse(input)
   const createdAt = new Date().toISOString()
-  const info = db.prepare(INSERT_CLIENT).run({ ...data, createdAt })
+  const info = db.prepare(INSERT_CLIENT).run({ ...toParams(data), createdAt })
   return requireClient(db, Number(info.lastInsertRowid))
 }
 
@@ -113,7 +121,7 @@ export function createClient(db: Database.Database, input: unknown): Client {
  */
 export function updateClient(db: Database.Database, id: number, input: unknown): Client {
   const data: ClientFields = clientInputSchema.parse(input)
-  db.prepare(UPDATE_CLIENT).run({ ...data, id })
+  db.prepare(UPDATE_CLIENT).run({ ...toParams(data), id })
   // `requireClient` is the existence check: an id that matched no row still matches none.
   return requireClient(db, id)
 }

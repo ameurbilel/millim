@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { DraftInvoice } from '../src/shared/mandatory-mentions'
 import { checkMandatoryMentions } from '../src/shared/mandatory-mentions'
+import { getVatRates } from '../src/shared/tax-rules'
+
+/** The default configured rates, 1900 / 1300 / 700. */
+const RATES = getVatRates()
+const OPTIONS = { vatRatesBp: RATES }
 
 const supplier = { taxId: '1234567X/A/M/000', vatRegime: 'real' as const }
 const client = {
@@ -31,16 +36,16 @@ function draft(patches: Patches = {}): DraftInvoice {
 }
 
 function codes(d: DraftInvoice): string[] {
-  return checkMandatoryMentions(d).map((mention) => mention.code)
+  return checkMandatoryMentions(d, OPTIONS).map((mention) => mention.code)
 }
 
 describe('checkMandatoryMentions', () => {
   it('returns no mention for a complete draft', () => {
-    expect(checkMandatoryMentions(draft())).toEqual([])
+    expect(checkMandatoryMentions(draft(), OPTIONS)).toEqual([])
   })
 
   it('returns no mention for a complete draft when the number is required', () => {
-    expect(checkMandatoryMentions(draft(), { requireNumber: true })).toEqual([])
+    expect(checkMandatoryMentions(draft(), { requireNumber: true, vatRatesBp: RATES })).toEqual([])
   })
 
   // --- OPERATION_DATE ---
@@ -66,7 +71,7 @@ describe('checkMandatoryMentions', () => {
   // --- INVOICE_NUMBER ---
   it('reports INVOICE_NUMBER when the number is required and missing', () => {
     expect(
-      checkMandatoryMentions(draft({ invoiceNumber: undefined }), { requireNumber: true }).map(
+      checkMandatoryMentions(draft({ invoiceNumber: undefined }), { requireNumber: true, vatRatesBp: RATES }).map(
         (mention) => mention.code,
       ),
     ).toEqual(['INVOICE_NUMBER'])
@@ -77,7 +82,7 @@ describe('checkMandatoryMentions', () => {
   })
 
   it('reports INVOICE_NUMBER when a required number is blank', () => {
-    const result = checkMandatoryMentions(draft({ invoiceNumber: '   ' }), { requireNumber: true })
+    const result = checkMandatoryMentions(draft({ invoiceNumber: '   ' }), { requireNumber: true, vatRatesBp: RATES })
     expect(result.map((mention) => mention.code)).toEqual(['INVOICE_NUMBER'])
     expect(result[0]?.field).toBe('invoiceNumber')
   })
@@ -158,7 +163,7 @@ describe('checkMandatoryMentions', () => {
 
   // --- lines ---
   it('reports NO_LINES when the invoice has no line', () => {
-    const result = checkMandatoryMentions(draft({ lines: [] }))
+    const result = checkMandatoryMentions(draft({ lines: [] }), OPTIONS)
     expect(result.map((mention) => mention.code)).toEqual(['NO_LINES'])
     expect(result[0]?.field).toBe('lines')
   })
@@ -245,6 +250,7 @@ describe('checkMandatoryMentions', () => {
     expect(
       checkMandatoryMentions(draft({ operationDate: undefined, invoiceNumber: '' }), {
         requireNumber: true,
+        vatRatesBp: RATES,
       }).map((mention) => mention.code),
     ).toEqual(['OPERATION_DATE', 'INVOICE_NUMBER'])
   })
@@ -254,6 +260,7 @@ describe('checkMandatoryMentions', () => {
       draft({
         lines: [line, { ...line, description: undefined, unitPriceMillimes: -5, vatRateBp: 2000 }],
       }),
+      OPTIONS,
     )
     expect(result.map((mention) => [mention.code, mention.field])).toEqual([
       ['LINE_DESCRIPTION', 'lines[1].description'],

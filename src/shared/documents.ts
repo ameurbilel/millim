@@ -1,0 +1,170 @@
+/**
+ * Invoices and credit notes as the app exchanges them: the draft payload the editor
+ * submits (validated with zod on both sides of the IPC boundary), the list filters,
+ * and the read models. Pure: no Electron and no database import (RULES.md 22).
+ */
+
+import { z } from 'zod'
+import { isCalendarDate } from './dates'
+import type { DocumentKind } from './numbering'
+import type { ClientType, CompanyFields } from './schemas'
+import type { VatGroup } from './invoice-calc'
+import type { VatRegime } from './tax-rules'
+
+/** How the client pays. Printed on the invoice; not a legal mention. */
+export const PAYMENT_METHODS = ['transfer', 'cheque', 'cash', 'card', 'bill_of_exchange', 'other'] as const
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
+
+export const DOCUMENT_STATUSES = ['draft', 'issued'] as const
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number]
+
+const calendarDate = z.string().refine((value) => isCalendarDate(value), {
+  message: 'date must be a real calendar date written YYYY-MM-DD'
+})
+
+const positiveId = z.number().refine((value) => Number.isSafeInteger(value) && value > 0, {
+  message: 'id must be a positive whole number'
+})
+
+/**
+ * One line of a draft. The description may still be blank: a draft is work in
+ * progress, and `checkMandatoryMentions` refuses to issue it until it is filled. The
+ * numbers must already be computable, so under the real regime the repository also
+ * requires a configured VAT rate; `null` is the flat-rate case (no VAT).
+ */
+export const draftLineSchema = z.object({
+  description: z.string().trim(),
+  quantityThousandths: z.number().refine((value) => Number.isSafeInteger(value) && value > 0, {
+    message: 'quantity must be greater than 0, in thousandths'
+  }),
+  unitPriceMillimes: z.number().refine((value) => Number.isSafeInteger(value) && value >= 0, {
+    message: 'unit price must be a whole, non-negative number of millimes'
+  }),
+  discountBp: z.number().refine((value) => Number.isInteger(value) && value >= 0 && value <= 10000, {
+    message: 'discount must be a whole number of basis points between 0 and 10000'
+  }),
+  vatRateBp: z
+    .number()
+    .refine((value) => Number.isInteger(value) && value >= 0 && value <= 10000, {
+      message: 'VAT rate must be a whole number of basis points between 0 and 10000'
+    })
+    .nullable()
+})
+
+export type DraftLineInput = z.input<typeof draftLineSchema>
+
+/** What the invoice editor saves. Everything but the lines may still be unknown. */
+export const draftInputSchema = z.object({
+  clientId: positiveId.nullable(),
+  operationDate: calendarDate.nullable(),
+  dueDate: calendarDate.nullable(),
+  paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
+  lines: z.array(draftLineSchema).max(500, { message: 'an invoice holds at most 500 lines' })
+})
+
+export type DraftInput = z.input<typeof draftInputSchema>
+export type DraftFields = z.output<typeof draftInputSchema>
+
+/** Filters of the invoice list (task 7.1). Absent means "any". */
+export const invoiceListFilterSchema = z.object({
+  /** Issue year for issued documents, creation year for drafts. */
+  year: z.number().int().min(2000).max(9999).optional(),
+  clientId: positiveId.optional(),
+  status: z.enum(DOCUMENT_STATUSES).optional(),
+  kind: z.enum(['invoice', 'credit_note']).optional(),
+  /** Issued invoices with no payment date and no credit note. */
+  unpaid: z.boolean().optional(),
+  /** Matches the printed number or the client name. */
+  search: z.string().trim().max(100).optional()
+})
+
+export type InvoiceListFilter = z.input<typeof invoiceListFilterSchema>
+
+/** The company as printed on an issued document (`invoice.company_snapshot`). */
+export type CompanySnapshot = CompanyFields
+
+/** The client as printed on an issued document (`invoice.client_snapshot`). */
+export type ClientSnapshot = {
+  type: ClientType
+  name: string
+  taxId: string | null
+  address: string
+  email: string | null
+  phone: string | null
+  withholdingAgent: boolean
+}
+
+export type DocumentLine = {
+  position: number
+  description: string
+  /** Negative on a credit note. */
+  quantityThousandths: number
+  unitPriceMillimes: number
+  discountBp: number
+  vatRateBp: number | null
+  lineTotalHt: number
+}
+
+export type DocumentAmounts = {
+  totalHt: number
+  totalVat: number
+  totalTtc: number
+  stampDuty: number
+  withholding: number
+  netToPay: number
+}
+
+/**
+ * One invoice or credit note with everything needed to show or print it. While the
+ * document is a draft, `company` and `client` are the live rows (either may be `null`
+ * when not chosen yet); once issued they are the snapshots taken at issue time.
+ */
+export type InvoiceDocument = {
+  id: number
+  kind: DocumentKind
+  status: DocumentStatus
+  year: number | null
+  number: number | null
+  /** The printed number, fixed at issue time, e.g. `2026/0001`. */
+  numberText: string | null
+  operationDate: string | null
+  issueDate: string | null
+  dueDate: string | null
+  paymentMethod: PaymentMethod | null
+  clientId: number | null
+  company: CompanySnapshot | null
+  client: ClientSnapshot | null
+  /** The supplier's regime: from the snapshot once issued, else from the live profile. */
+  vatRegime: VatRegime
+  lines: DocumentLine[]
+  vatGroups: VatGroup[]
+  amounts: DocumentAmounts
+  /** On a credit note: the invoice it cancels. */
+  originalInvoiceId: number | null
+  originalNumberText: string | null
+  originalIssueDate: string | null
+  /** On an invoice: the credit note that cancels it, if any. */
+  creditNoteId: number | null
+  creditNoteNumberText: string | null
+  paidAt: string | null
+  createdAt: string
+}
+
+/** One row of the invoice list. */
+export type InvoiceSummary = {
+  id: number
+  kind: DocumentKind
+  status: DocumentStatus
+  numberText: string | null
+  issueDate: string | null
+  operationDate: string | null
+  dueDate: string | null
+  clientId: number | null
+  clientName: string | null
+  totalTtc: number
+  netToPay: number
+  paidAt: string | null
+  creditNoteId: number | null
+  originalInvoiceId: number | null
+  createdAt: string
+}

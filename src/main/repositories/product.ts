@@ -16,6 +16,7 @@
 import type Database from 'better-sqlite3'
 import { productInputSchema, type Product, type ProductFields } from '../../shared/schemas'
 import { likePattern } from './like'
+import { getTaxConfig } from './settings'
 
 /** Columns of `product`, in the order the statements below return them. */
 type ProductRow = {
@@ -93,7 +94,7 @@ export function getProduct(db: Database.Database, id: number): Product | null {
  * is invalid.
  */
 export function createProduct(db: Database.Database, input: unknown): Product {
-  const data: ProductFields = productInputSchema.parse(input)
+  const data: ProductFields = productInputSchema(getTaxConfig(db).vatRatesBp).parse(input)
   const info = db.prepare(INSERT_PRODUCT).run(data)
   return requireProduct(db, Number(info.lastInsertRowid))
 }
@@ -104,7 +105,7 @@ export function createProduct(db: Database.Database, input: unknown): Product {
  * invalid, and `Error` when no product has that id.
  */
 export function updateProduct(db: Database.Database, id: number, input: unknown): Product {
-  const data: ProductFields = productInputSchema.parse(input)
+  const data: ProductFields = productInputSchema(getTaxConfig(db).vatRatesBp).parse(input)
   db.prepare(UPDATE_PRODUCT).run({ ...data, id })
   // `requireProduct` is the existence check: an id that matched no row still matches none.
   return requireProduct(db, id)
