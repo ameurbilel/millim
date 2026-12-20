@@ -31,6 +31,8 @@ export type AppInfo = {
   version: string
   /** Where the database file lives, shown in Settings next to backup and restore. */
   databasePath: string
+  /** The demonstration build: sample data in a separate data folder. */
+  demo: boolean
 }
 
 export type AppSettings = {

@@ -171,7 +171,8 @@ export function issueInvoice(db: Database.Database, id: number, today: string): 
 /**
  * Cancel issued invoice `originalId` with a credit note issued on `today` for its whole
  * amount: same lines with negated quantities, every total negated, the original client
- * snapshot, a fresh company snapshot, and the next credit-note number of the year. The
+ * snapshot, a fresh company snapshot that keeps the original VAT regime, and the next
+ * credit-note number of the year. The
  * invoice plus its credit note add up to exactly 0. An invoice is cancelled once.
  */
 export function createCreditNote(db: Database.Database, originalId: number, today: string): InvoiceDocument {
@@ -193,6 +194,7 @@ export function createCreditNote(db: Database.Database, originalId: number, toda
     }
     const company = getCompany(db)
     if (company === null) throw new AppError('NO_COMPANY', 'the company profile is missing')
+    const originalRegime = requireInvoice(db, originalId).vatRegime
 
     const lines = readLines(db, originalId)
     const totals = negateDocumentTotals({
@@ -226,7 +228,9 @@ export function createCreditNote(db: Database.Database, originalId: number, toda
       issueDate: today,
       operationDate: today,
       clientId: original.client_id,
-      companySnapshot: JSON.stringify(companySnapshot(company)),
+      // Current company details, but the VAT regime of the cancelled invoice: the credit
+      // note reverses those exact VAT amounts even if the regime changed since.
+      companySnapshot: JSON.stringify({ ...companySnapshot(company), vatRegime: originalRegime }),
       clientSnapshot: original.client_snapshot,
       paymentMethod: null,
       dueDate: null,

@@ -16,6 +16,7 @@ beforeEach(() => {
   env = {
     db: () => db,
     databasePath: ':memory:',
+    demo: false,
     version: '0.0.0-test',
     today: () => '2026-12-20',
     saveDialog: async () => null,
@@ -57,7 +58,7 @@ describe('IPC dispatch (task 3.1)', () => {
   it('serves a valid call and reports typed failures', async () => {
     expect(await dispatch(handlers, 'app:info', undefined, env)).toEqual({
       ok: true,
-      data: { version: '0.0.0-test', databasePath: ':memory:' }
+      data: { version: '0.0.0-test', databasePath: ':memory:', demo: false }
     })
     expect(await dispatch(handlers, 'invoices:createDraft', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)).toMatchObject({
       ok: false,

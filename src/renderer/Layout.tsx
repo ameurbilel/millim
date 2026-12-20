@@ -1,6 +1,7 @@
 import type { JSX, ReactNode } from 'react'
 import { LANGUAGES } from '@shared/schemas'
 import { useAppData } from './app-data'
+import { useQuery } from './hooks'
 import { useI18n } from './i18n'
 import { useRouter, type Route } from './router'
 import styles from './Layout.module.css'
@@ -28,12 +29,14 @@ export function Layout({ children }: { children: ReactNode }): JSX.Element {
   const { t, language, setLanguage } = useI18n()
   const { route, navigate } = useRouter()
   const { company } = useAppData()
+  const info = useQuery('app:info')
   return (
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
         <div className={styles.brand}>
           <div className={styles.brandName}>{t('app.name')}</div>
           <div className={styles.brandCompany}>{company?.legalName ?? t('app.tagline')}</div>
+          {info.data?.demo === true && <div className={styles.demo}>{t('app.demo')}</div>}
         </div>
         <nav className={styles.nav}>
           {NAV.map((item) => (

@@ -245,6 +245,15 @@ describe('createCreditNote (task 2.5)', () => {
     expect(getInvoice(db, invoice.id)?.creditNoteNumberText).toBe('AV-2026/0001')
   })
 
+  it('keeps the VAT regime of the cancelled invoice when the company changed regime since', () => {
+    const invoice = issueInvoice(db, createDraft(db, draftInput()).id, TODAY)
+    saveCompany(db, { ...COMPANY, taxId: '1234567X/N/M/000', vatRegime: 'flat_rate', address: 'Nouvelle adresse' })
+    const credit = createCreditNote(db, invoice.id, TODAY)
+    expect(credit.vatRegime).toBe('real')
+    expect(credit.company?.address).toBe('Nouvelle adresse')
+    expect(credit.vatGroups.map((group) => group.vat)).toEqual([-64030, -5072])
+  })
+
   it('refuses a second credit note, a credit note of a draft and of a credit note', () => {
     const invoice = issueInvoice(db, createDraft(db, draftInput()).id, TODAY)
     const credit = createCreditNote(db, invoice.id, TODAY)

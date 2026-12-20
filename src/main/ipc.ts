@@ -74,6 +74,8 @@ export type FileFilter = { name: string; extensions: string[] }
 export type MainEnv = {
   db(): Database.Database
   databasePath: string
+  /** The demonstration build (sample data, its own data folder). */
+  demo: boolean
   version: string
   /** Today in local time, `YYYY-MM-DD`. */
   today(): string
@@ -123,7 +125,7 @@ export function createHandlers(): Handlers {
   return {
     'app:info': {
       input: none,
-      handle: (_input, env) => ({ version: env.version, databasePath: env.databasePath })
+      handle: (_input, env) => ({ version: env.version, databasePath: env.databasePath, demo: env.demo })
     },
 
     'settings:get': {

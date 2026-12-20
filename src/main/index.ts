@@ -6,7 +6,19 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import { openDatabase } from './db'
 import { createHandlers, dispatch, type MainEnv } from './ipc'
 import { restoreDatabase } from './services/backup'
+import { seedDemoData } from './services/demo-seed'
 import { printHtmlToPdf } from './services/pdf'
+
+const DEMO = __MILLIM_DEMO__
+
+// The demonstration build keeps its data apart from the real one, so both can be
+// installed on the same machine. Must run before anything reads the userData path.
+if (DEMO) app.setPath('userData', join(app.getPath('appData'), 'Millim Demo'))
+
+// One window per installation: a second instance would open the same database file,
+// and a restore in one would swap it under the other.
+const isPrimaryInstance = app.requestSingleInstanceLock()
+if (!isPrimaryInstance) app.quit()
 
 /** Packaged: `resources/migrations` (electron-builder extraResources); dev: the repository folder. */
 function migrationsDir(): string {
@@ -39,15 +51,28 @@ function createWindow(): BrowserWindow {
   return win
 }
 
-app.whenReady().then(() => {
+function start(): void {
   // The database lives in the per-user data folder, never next to the program.
   const databasePath = join(app.getPath('userData'), 'millim.db')
-  let db: Database.Database = openDatabase(databasePath, migrationsDir())
+  let db: Database.Database
+  try {
+    db = openDatabase(databasePath, migrationsDir())
+    if (DEMO) seedDemoData(db, todayLocal())
+  } catch (error) {
+    // Without a database there is nothing to show: say why, where the file is, and quit.
+    dialog.showErrorBox(
+      'Millim',
+      `La base de données ne peut pas être ouverte.\n${databasePath}\n\n${error instanceof Error ? error.message : String(error)}`
+    )
+    app.quit()
+    return
+  }
   let mainWindow: BrowserWindow | null = null
 
   const env: MainEnv = {
     db: () => db,
     databasePath,
+    demo: DEMO,
     version: app.getVersion(),
     today: () => todayLocal(),
     saveDialog: async (options) => {
@@ -82,13 +107,20 @@ app.whenReady().then(() => {
   }
 
   mainWindow = createWindow()
+  app.on('second-instance', () => {
+    if (mainWindow === null) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  })
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow()
   })
   app.on('will-quit', () => {
     if (db.open) db.close()
   })
-})
+}
+
+if (isPrimaryInstance) void app.whenReady().then(start)
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

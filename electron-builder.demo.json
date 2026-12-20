@@ -1,0 +1,26 @@
+{
+  "extends": "./electron-builder.json",
+  "appId": "tn.millim.invoicing.demo",
+  "productName": "Millim Demo",
+  "extraMetadata": {
+    "productName": "Millim Demo"
+  },
+  "directories": {
+    "output": "dist/demo",
+    "buildResources": "build"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "shortcutName": "Millim Demo",
+    "artifactName": "Millim-Demo-Setup-${version}.${ext}"
+  },
+  "linux": {
+    "target": ["AppImage", "tar.gz"],
+    "category": "Office",
+    "icon": "build/icon.png",
+    "artifactName": "Millim-Demo-${version}-linux-${arch}.${ext}"
+  }
+}

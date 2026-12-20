@@ -1,10 +1,38 @@
 # QA.md — manual checklist before a release
 
 Run this on a clean Windows machine with the installer from `npm run dist:win`
-(`dist/Millim-Setup-<version>.exe`). Tick every box. A failure blocks the release; write
-it in `PROGRESS.md` under "Blocked tasks".
+(`dist/empty/Millim-Setup-<version>.exe`). Tick every box. A failure blocks the release;
+write it in `PROGRESS.md` under "Blocked tasks".
 
 The database lives in `%APPDATA%\Millim\millim.db`. Settings → Backup shows the exact path.
+
+## Editions
+
+| Build | Command | Output | Data folder |
+| --- | --- | --- | --- |
+| Empty (real use) | `npm run dist:win` | `dist/empty/Millim-Setup-<version>.exe` | `%APPDATA%\Millim` |
+| Demo, Windows | `npm run dist:win:demo` | `dist/demo/Millim-Demo-Setup-<version>.exe` | `%APPDATA%\Millim Demo` |
+| Demo, Linux (Fedora) | `npm run dist:linux:demo` | `dist/demo/Millim-Demo-<version>-linux-x86_64.AppImage` and `…-linux-x64.tar.gz` | `~/.config/Millim Demo` |
+
+The demo edition fills an empty database with a fictitious company, five clients, six
+products, eight issued invoices (three paid, one cancelled by a credit note) and two drafts
+(one ready to issue, one missing a description) on its first launch, and shows a
+"Version de démonstration" badge. Both editions can be installed side by side; they never
+share data. To start the demo again from scratch, quit it and delete its data folder.
+
+On Fedora the AppImage needs FUSE 2 (`sudo dnf install fuse-libs`, then
+`chmod +x Millim-Demo-*.AppImage`). Without it, run it with `--appimage-extract-and-run`,
+or unpack the `.tar.gz` and start `millim-invoicing` inside it.
+
+## 0. Demo edition (Windows and Fedora)
+
+- [ ] First launch opens straight on the invoice list with the demo badge; no welcome screen.
+- [ ] The list shows 8 invoices numbered `<year>/0001` to `/0008` in date order, the credit note
+      `AV-<year>/0001`, and two drafts.
+- [ ] Issuing the ready draft gives the next number; the other draft is refused with
+      "la désignation est obligatoire".
+- [ ] Quit and relaunch: your changes are still there (the demo data is not re-created).
+- [ ] Sections 4 to 8 below can be run on the demo data as well.
 
 ## 1. Install and first run
 

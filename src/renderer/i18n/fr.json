@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "Millim",
-    "tagline": "Facturation conforme au droit tunisien"
+    "tagline": "Facturation conforme au droit tunisien",
+    "demo": "Version de démonstration — données fictives"
   },
   "nav": {
     "invoices": "Factures",
