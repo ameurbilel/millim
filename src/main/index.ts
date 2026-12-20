@@ -9,11 +9,11 @@ import { restoreDatabase } from './services/backup'
 import { seedDemoData } from './services/demo-seed'
 import { printHtmlToPdf } from './services/pdf'
 
-const DEMO = __MILLIM_DEMO__
-
+// `__MILLIM_DEMO__` is a build-time constant, used directly (never through a variable)
+// so the bundler drops every demo branch, and the sample data, from the normal build.
 // The demonstration build keeps its data apart from the real one, so both can be
 // installed on the same machine. Must run before anything reads the userData path.
-if (DEMO) app.setPath('userData', join(app.getPath('appData'), 'Millim Demo'))
+if (__MILLIM_DEMO__) app.setPath('userData', join(app.getPath('appData'), 'Millim Demo'))
 
 // One window per installation: a second instance would open the same database file,
 // and a restore in one would swap it under the other.
@@ -57,7 +57,7 @@ function start(): void {
   let db: Database.Database
   try {
     db = openDatabase(databasePath, migrationsDir())
-    if (DEMO) seedDemoData(db, todayLocal())
+    if (__MILLIM_DEMO__) seedDemoData(db, todayLocal())
   } catch (error) {
     // Without a database there is nothing to show: say why, where the file is, and quit.
     dialog.showErrorBox(
@@ -72,7 +72,7 @@ function start(): void {
   const env: MainEnv = {
     db: () => db,
     databasePath,
-    demo: DEMO,
+    demo: __MILLIM_DEMO__,
     version: app.getVersion(),
     today: () => todayLocal(),
     saveDialog: async (options) => {
