@@ -114,3 +114,74 @@ export type CompanyFields = {
   logoPath: string | null
   vatRegime: VatRegime
 }
+
+export const CLIENT_TYPES = ['company', 'individual', 'foreign'] as const
+export type ClientType = (typeof CLIENT_TYPES)[number]
+
+/**
+ * A client matricule fiscal: optional, because a client can be foreign or simply
+ * unregistered, and blank/absent both become `null`. Normalization happens on the
+ * whole object below, where the client type is known.
+ */
+const optionalClientTaxId = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value === undefined || value === '' ? null : value))
+
+/**
+ * A client (`client` table, `migrations/001_init.sql` 27-36). A Tunisian matricule
+ * is normalized exactly like the company's; a foreign client keeps the identifier it
+ * was given, trimmed but otherwise untouched, because no Tunisian rule describes
+ * foreign numbers (RULES.md 14). A company client with no tax ID is accepted here on
+ * purpose: `src/shared/mandatory-mentions.ts` is what refuses to issue such an
+ * invoice, which is the moment the law actually applies.
+ */
+export const clientInputSchema = z
+  .object({
+    type: z.enum(CLIENT_TYPES),
+    name: z.string().trim().min(1, { message: 'client name is required' }),
+    address: z.string().trim().min(1, { message: 'address is required' }),
+    taxId: optionalClientTaxId,
+    email: optionalEmail,
+    phone: optionalText
+  })
+  .superRefine((data, ctx) => {
+    if (data.type === 'foreign' || data.taxId === null) return
+    const parsed = parseTaxId(data.taxId)
+    if (!parsed.ok) ctx.addIssue({ code: 'custom', path: ['taxId'], message: parsed.error })
+  })
+  .transform((data): ClientFields => {
+    if (data.type === 'foreign' || data.taxId === null) return data
+    // Reaching this point means the refinement accepted the value, so re-parsing is
+    // deterministic, exactly as in `taxIdSchema`.
+    const parsed = parseTaxId(data.taxId)
+    return parsed.ok ? { ...data, taxId: parsed.normalized } : data
+  })
+
+/** What a caller may submit; `taxId`, `email` and `phone` may be absent or blank. */
+export type ClientInput = z.input<typeof clientInputSchema>
+
+/** A client row as the app reads it. */
+export type Client = {
+  id: number
+  type: ClientType
+  name: string
+  /** Normalized matricule fiscal for a Tunisian client, free text for a foreign one. */
+  taxId: string | null
+  address: string
+  email: string | null
+  phone: string | null
+  /** ISO-8601 UTC timestamp, written once by `createClient` and never updated. */
+  createdAt: string
+}
+
+/** Parsed output of `clientInputSchema`; identical to `Client` minus `id`/`createdAt`. */
+export type ClientFields = {
+  type: ClientType
+  name: string
+  taxId: string | null
+  address: string
+  email: string | null
+  phone: string | null
+}
