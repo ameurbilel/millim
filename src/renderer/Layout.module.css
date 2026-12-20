@@ -1,0 +1,41 @@
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: 100%; }
+.sidebar {
+  background: var(--sidebar);
+  color: var(--sidebar-text);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 12px;
+  gap: 4px;
+}
+.brand { padding: 4px 10px 18px; }
+.brandName { font-size: 20px; font-weight: 700; letter-spacing: 0.01em; color: #fff; }
+.brandCompany { font-size: 12px; opacity: 0.7; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.navItem {
+  text-align: start;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.navItem:hover { background: var(--sidebar-hover); }
+.navItem:focus-visible { outline: 2px solid var(--accent); }
+.active { background: var(--sidebar-active); color: #fff; font-weight: 600; }
+.spacer { flex: 1; }
+.language { display: flex; gap: 4px; padding: 8px; }
+.langButton {
+  flex: 1;
+  background: transparent;
+  border: 1px solid var(--sidebar-hover);
+  color: inherit;
+  border-radius: var(--radius);
+  padding: 5px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.langActive { background: var(--sidebar-active); color: #fff; }
+.main { overflow: auto; padding: 28px 32px 48px; }

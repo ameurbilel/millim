@@ -1,0 +1,88 @@
+{
+  "app": {
+    "name": "Millim",
+    "tagline": "فوترة مطابقة للقانون التونسي"
+  },
+  "nav": {
+    "invoices": "الفواتير",
+    "clients": "الحرفاء",
+    "products": "المنتجات",
+    "reports": "التصريح بالأداء على القيمة المضافة",
+    "settings": "الإعدادات",
+    "language": "اللغة"
+  },
+  "common": {
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "edit": "تعديل",
+    "create": "إنشاء",
+    "close": "إغلاق",
+    "confirm": "تأكيد",
+    "search": "بحث",
+    "loading": "جارٍ التحميل…",
+    "saved": "تم الحفظ",
+    "yes": "نعم",
+    "no": "لا",
+    "none": "لا شيء",
+    "optional": "اختياري",
+    "required": "إجباري",
+    "actions": "إجراءات",
+    "back": "رجوع",
+    "empty": "لا شيء للعرض حاليًا.",
+    "all": "الكل"
+  },
+  "errors": {
+    "generic": "حدث خطأ: {message}",
+    "validation": "بعض الحقول غير صالحة.",
+    "notFound": "العنصر غير موجود.",
+    "conflict": "العملية غير ممكنة: {message}",
+    "noCompany": "يرجى أولاً إدخال بيانات المؤسسة في الإعدادات.",
+    "missingMentions": "بيانات إجبارية ناقصة."
+  },
+  "language": {
+    "fr": "Français",
+    "ar": "العربية"
+  },
+  "clientTypes": {
+    "company": "شركة",
+    "individual": "شخص طبيعي",
+    "foreign": "حريف أجنبي"
+  },
+  "paymentMethods": {
+    "transfer": "تحويل بنكي",
+    "cheque": "صك",
+    "cash": "نقدًا",
+    "card": "بطاقة بنكية",
+    "bill_of_exchange": "كمبيالة",
+    "other": "أخرى"
+  },
+  "vatRegimes": {
+    "real": "النظام الحقيقي (خاضع للأداء على القيمة المضافة)",
+    "flat_rate": "النظام التقديري (دون أداء على القيمة المضافة)"
+  },
+  "mentions": {
+    "OPERATION_DATE": "تاريخ العملية إجباري.",
+    "INVOICE_NUMBER": "رقم الفاتورة إجباري.",
+    "SUPPLIER_TAX_ID": "المعرف الجبائي للمؤسسة إجباري (الإعدادات).",
+    "SUPPLIER_TAX_ID_INVALID": "المعرف الجبائي للمؤسسة غير صالح (الإعدادات).",
+    "SUPPLIER_NOT_VAT_REGISTERED": "في النظام الحقيقي يجب أن يحمل معرف المؤسسة رمز الأداء A أو B أو D أو P.",
+    "CLIENT_NAME": "اختر حريفًا.",
+    "CLIENT_ADDRESS": "العنوان الكامل للحريف إجباري.",
+    "CLIENT_TAX_ID": "المعرف الجبائي للحريف إجباري.",
+    "CLIENT_TAX_ID_INVALID": "المعرف الجبائي للحريف غير صالح.",
+    "NO_LINES": "يجب أن تتضمن الفاتورة سطرًا واحدًا على الأقل.",
+    "LINE_DESCRIPTION": "السطر {line}: التسمية إجبارية.",
+    "LINE_UNIT_PRICE": "السطر {line}: سعر الوحدة دون أداء إجباري.",
+    "LINE_VAT_RATE": "السطر {line}: يجب أن تكون نسبة الأداء من النسب المضبوطة."
+  },
+  "firstRun": {},
+  "settings": {},
+  "clients": {},
+  "products": {},
+  "invoices": {},
+  "editor": {},
+  "invoiceView": {},
+  "reports": {},
+  "backup": {}
+}

@@ -1,0 +1,88 @@
+{
+  "app": {
+    "name": "Millim",
+    "tagline": "Facturation conforme au droit tunisien"
+  },
+  "nav": {
+    "invoices": "Factures",
+    "clients": "Clients",
+    "products": "Produits",
+    "reports": "Déclaration TVA",
+    "settings": "Paramètres",
+    "language": "Langue"
+  },
+  "common": {
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "create": "Créer",
+    "close": "Fermer",
+    "confirm": "Confirmer",
+    "search": "Rechercher",
+    "loading": "Chargement…",
+    "saved": "Enregistré",
+    "yes": "Oui",
+    "no": "Non",
+    "none": "Aucun",
+    "optional": "facultatif",
+    "required": "obligatoire",
+    "actions": "Actions",
+    "back": "Retour",
+    "empty": "Rien à afficher pour l’instant.",
+    "all": "Tous"
+  },
+  "errors": {
+    "generic": "Une erreur est survenue : {message}",
+    "validation": "Certains champs sont invalides.",
+    "notFound": "Élément introuvable.",
+    "conflict": "Opération impossible : {message}",
+    "noCompany": "Renseignez d’abord le profil de l’entreprise dans les paramètres.",
+    "missingMentions": "Mentions obligatoires manquantes."
+  },
+  "language": {
+    "fr": "Français",
+    "ar": "العربية"
+  },
+  "clientTypes": {
+    "company": "Entreprise",
+    "individual": "Particulier",
+    "foreign": "Client étranger"
+  },
+  "paymentMethods": {
+    "transfer": "Virement",
+    "cheque": "Chèque",
+    "cash": "Espèces",
+    "card": "Carte bancaire",
+    "bill_of_exchange": "Traite",
+    "other": "Autre"
+  },
+  "vatRegimes": {
+    "real": "Régime réel (assujetti à la TVA)",
+    "flat_rate": "Régime forfaitaire (sans TVA)"
+  },
+  "mentions": {
+    "OPERATION_DATE": "La date de l’opération est obligatoire.",
+    "INVOICE_NUMBER": "Le numéro de facture est obligatoire.",
+    "SUPPLIER_TAX_ID": "Le matricule fiscal de l’entreprise est obligatoire (Paramètres).",
+    "SUPPLIER_TAX_ID_INVALID": "Le matricule fiscal de l’entreprise est invalide (Paramètres).",
+    "SUPPLIER_NOT_VAT_REGISTERED": "Au régime réel, le matricule de l’entreprise doit porter le code TVA A, B, D ou P.",
+    "CLIENT_NAME": "Choisissez un client.",
+    "CLIENT_ADDRESS": "L’adresse complète du client est obligatoire.",
+    "CLIENT_TAX_ID": "Le matricule fiscal du client est obligatoire.",
+    "CLIENT_TAX_ID_INVALID": "Le matricule fiscal du client est invalide.",
+    "NO_LINES": "La facture doit comporter au moins une ligne.",
+    "LINE_DESCRIPTION": "Ligne {line} : la désignation est obligatoire.",
+    "LINE_UNIT_PRICE": "Ligne {line} : le prix unitaire HT est obligatoire.",
+    "LINE_VAT_RATE": "Ligne {line} : le taux de TVA doit être un taux configuré."
+  },
+  "firstRun": {},
+  "settings": {},
+  "clients": {},
+  "products": {},
+  "invoices": {},
+  "editor": {},
+  "invoiceView": {},
+  "reports": {},
+  "backup": {}
+}
