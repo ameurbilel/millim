@@ -10,6 +10,7 @@
 
 import type Database from 'better-sqlite3'
 import { clientInputSchema, type Client, type ClientFields } from '../../shared/schemas'
+import { likePattern } from './like'
 
 /** Columns of `client`, in the order the statements below return them. */
 type ClientRow = {
@@ -75,11 +76,6 @@ function toClient(row: ClientRow): Client {
   }
 }
 
-/** `%` and `_` are `LIKE` wildcards; `\` is its escape character. All three are escaped. */
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`)
-}
-
 /** `null` when the row does not exist. */
 function readClient(db: Database.Database, id: number): ClientRow | null {
   return (db.prepare(SELECT_CLIENT).get({ id }) as ClientRow | undefined) ?? null
@@ -128,11 +124,11 @@ export function updateClient(db: Database.Database, id: number, input: unknown):
  * search are ordinary characters, and a blank search lists everything.
  */
 export function listClients(db: Database.Database, options: { search?: string } = {}): Client[] {
-  const search = options.search?.trim()
+  const pattern = likePattern(options.search)
   const rows =
-    search === undefined || search === ''
+    pattern === null
       ? (db.prepare(SELECT_CLIENTS).all() as ClientRow[])
-      : (db.prepare(SELECT_CLIENTS_SEARCH).all({ pattern: `%${escapeLike(search)}%` }) as ClientRow[])
+      : (db.prepare(SELECT_CLIENTS_SEARCH).all({ pattern }) as ClientRow[])
   return rows.map(toClient)
 }
 

@@ -3,13 +3,14 @@
  * here, not in the repositories or the screens, so the same rules apply on both
  * sides of the IPC boundary.
  *
- * A schema only checks what `docs/PLAN.md` and `src/shared/tax-id.ts` already
- * state; it never invents a legal rule (RULES.md 14). Money fields are absent on
- * purpose: they are integers in millimes and belong to the invoice schemas.
+ * A schema only checks what `docs/PLAN.md`, `src/shared/tax-id.ts` and
+ * `src/shared/tax-rules.ts` already state; it never invents a legal rule (RULES.md 14).
+ * Money appears only as an integer number of millimes, never as a float (RULES.md 5).
  */
 
 import { z } from 'zod'
 import { parseTaxId } from './tax-id'
+import { getVatRates, isValidVatRate } from './tax-rules'
 
 export const VAT_REGIMES = ['real', 'flat_rate'] as const
 export type VatRegime = (typeof VAT_REGIMES)[number]
@@ -184,4 +185,76 @@ export type ClientFields = {
   address: string
   email: string | null
   phone: string | null
+}
+
+/**
+ * A unit price in millimes: an integer inside the range JavaScript represents exactly,
+ * and never negative. `Number.isSafeInteger` is checked in one branch so a bad value
+ * produces a single issue: a decimal says "whole number", a negative one says
+ * "cannot be negative", an oversized one says "too large".
+ */
+const unitPriceMillimesSchema = z
+  .number({ message: 'unit price must be a number of millimes' })
+  .superRefine((value, ctx) => {
+    if (!Number.isSafeInteger(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `unit price must be a whole number of millimes between 0 and ${Number.MAX_SAFE_INTEGER}`
+      })
+    } else if (value < 0) {
+      ctx.addIssue({ code: 'custom', message: 'unit price cannot be negative' })
+    }
+  })
+
+/**
+ * A VAT rate in basis points. Only the rates `src/shared/tax-rules.ts` declares are
+ * accepted — 19 (1900), 13 (1300) and 7 (700) — and the message lists exactly those,
+ * because no other rate exists to offer (RULES.md 14).
+ */
+const vatRateBpSchema = z
+  .number({ message: 'VAT rate must be a number of basis points' })
+  .superRefine((value, ctx) => {
+    if (!Number.isSafeInteger(value)) {
+      ctx.addIssue({ code: 'custom', message: 'VAT rate must be a whole number of basis points' })
+    } else if (!isValidVatRate(value)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `VAT rate must be one of the rates of src/shared/tax-rules.ts: ${getVatRates().join(', ')} basis points`
+      })
+    }
+  })
+
+/**
+ * A product of the catalog (`product` table, `migrations/001_init.sql` 38-44). `unit`
+ * is free text — "pièce", "heure", "jour" — because the plan lists examples and no
+ * closed set; absent or blank becomes `null`. The unit price and the VAT rate belong to
+ * the product so a line copied from it can be priced without a second question.
+ */
+export const productInputSchema = z.object({
+  label: z.string().trim().min(1, { message: 'product label is required' }),
+  unit: optionalText,
+  unitPriceMillimes: unitPriceMillimesSchema,
+  vatRateBp: vatRateBpSchema
+})
+
+/** What a caller may submit; `unit` may be absent or blank. */
+export type ProductInput = z.input<typeof productInputSchema>
+
+/** A product row as the app reads it. */
+export type Product = {
+  id: number
+  label: string
+  unit: string | null
+  /** Integer millimes, the value stored in `product.unit_price`. */
+  unitPriceMillimes: number
+  /** Integer basis points, the value stored in `product.vat_rate_bp`. */
+  vatRateBp: number
+}
+
+/** Parsed output of `productInputSchema`; identical to `Product` minus `id`. */
+export type ProductFields = {
+  label: string
+  unit: string | null
+  unitPriceMillimes: number
+  vatRateBp: number
 }
