@@ -272,6 +272,35 @@ describe('client not subject to VAT (2.2d)', () => {
     expect(reread?.amounts.totalVat).toBe(0)
   })
 
+  it('reads an invoice issued before the status existed as charging VAT', () => {
+    // Issued rows cannot be updated, but they can be inserted: store one whose client
+    // snapshot predates `vatRegistered`, as every invoice issued before migration 003.
+    const company = JSON.stringify({ ...COMPANY, phone: null, email: null, rib: null, logoPath: null })
+    const legacyClient = JSON.stringify({
+      type: 'company',
+      name: CLIENT.name,
+      taxId: '0430900X/A/M/000',
+      address: CLIENT.address,
+      email: null,
+      phone: null,
+      withholdingAgent: false
+    })
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO invoice (kind, status, year, number, number_text, operation_date, issue_date, client_id,
+                                company_snapshot, client_snapshot, total_ht, total_vat, total_ttc,
+                                stamp_duty, withholding, net_to_pay, created_at)
+           VALUES ('invoice', 'issued', 2026, 1, '2026/0001', '2026-12-19', '2026-12-19', ?, ?, ?,
+                   100000, 19000, 119000, 0, 0, 119000, '2026-12-19T09:00:00.000Z')`
+        )
+        .run(clientId, company, legacyClient).lastInsertRowid
+    )
+    const legacy = getInvoice(db, id)
+    expect(legacy?.client?.vatRegistered).toBe(true)
+    expect(legacy?.chargesVat).toBe(true)
+  })
+
   it('cancels such an invoice with a credit note that charges no VAT either', () => {
     const personId = createClient(db, PRIVATE_PERSON).id
     const issued = issueInvoice(db, createDraft(db, draftInput({ clientId: personId })).id, TODAY)

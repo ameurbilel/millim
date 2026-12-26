@@ -55,6 +55,16 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
     withholdingAgent: client?.withholdingAgent ?? false,
     vatRegistered: client?.vatRegistered ?? true
   }))
+  /**
+   * VAT code letter of the last valid matricule, seeded from the saved one: a status is
+   * proposed only when that letter changes, so editing other parts of the matricule
+   * keeps a status the user chose by hand.
+   */
+  const [proposedVatCode, setProposedVatCode] = useState<string | null>(() => {
+    if (client === null || client.type === 'foreign' || client.taxId === null) return null
+    const parsed = parseTaxId(client.taxId)
+    return parsed.ok ? parsed.vatCode : null
+  })
   /** Fields the schema rejected; each shows its own translated message (`clients.errors.<field>`). */
   const [invalid, setInvalid] = useState<Set<string>>(new Set())
   const [failure, setFailure] = useState<unknown>(null)
@@ -92,13 +102,15 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
   const vatFromTaxId = parsedTaxId !== null && parsedTaxId.ok ? parsedTaxId : null
 
   /**
-   * Typing a valid Tunisian matricule proposes the VAT status of its code letter; the
-   * checkbox stays editable, so the user can still override the proposal.
+   * A valid Tunisian matricule whose VAT code letter differs from the last one proposes
+   * the status of that letter; the checkbox stays editable, so the user can override it.
    */
   const proposeVatStatus = (type: ClientType, taxId: string): void => {
     if (type === 'foreign' || taxId.trim() === '') return
     const parsed = parseTaxId(taxId)
-    if (parsed.ok) set('vatRegistered', parsed.vatRegistered)
+    if (!parsed.ok || parsed.vatCode === proposedVatCode) return
+    setProposedVatCode(parsed.vatCode)
+    set('vatRegistered', parsed.vatRegistered)
   }
 
   const save = async (): Promise<void> => {
