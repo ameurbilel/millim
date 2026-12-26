@@ -7,11 +7,11 @@
 import type Database from 'better-sqlite3'
 import { isCalendarDate } from '../../shared/dates'
 import type { DocumentLine, InvoiceDocument } from '../../shared/documents'
-import { calcDocument, negateDocumentTotals, type DocumentTotals } from '../../shared/invoice-calc'
+import { calcDocument, documentChargesVat, negateDocumentTotals, type DocumentTotals } from '../../shared/invoice-calc'
 import { checkMandatoryMentions, type MissingMention } from '../../shared/mandatory-mentions'
 import { formatDocumentNumber, type NumberFormat } from '../../shared/numbering'
 import type { Client, Company } from '../../shared/schemas'
-import type { TaxConfig, VatRegime } from '../../shared/tax-rules'
+import type { TaxConfig } from '../../shared/tax-rules'
 import { AppError, MissingMentionsError } from '../errors'
 import { getClient } from '../repositories/client'
 import { getCompany } from '../repositories/company'
@@ -63,7 +63,8 @@ type IssueContext = {
   tax: TaxConfig
   format: NumberFormat
   lines: DocumentLine[]
-  vatRegime: VatRegime
+  /** `documentChargesVat` for the live supplier regime and client. */
+  chargesVat: boolean
   missing: MissingMention[]
 }
 
@@ -80,6 +81,7 @@ function prepareIssue(db: Database.Database, id: number, year: number): IssueCon
   const format = getNumberFormat(db)
   const lines = readLines(db, id)
   const vatRegime = company?.vatRegime ?? 'real'
+  const chargesVat = documentChargesVat(vatRegime, client?.vatRegistered ?? true)
   const missing = checkMandatoryMentions(
     {
       invoiceNumber: formatDocumentNumber(row.kind, year, peekNextNumber(db, row.kind, year), format),
@@ -89,7 +91,8 @@ function prepareIssue(db: Database.Database, id: number, year: number): IssueCon
         type: client?.type ?? 'company',
         name: client?.name,
         address: client?.address,
-        taxId: client?.taxId ?? undefined
+        taxId: client?.taxId ?? undefined,
+        vatRegistered: client?.vatRegistered ?? true
       },
       lines: lines.map((line) => ({
         description: line.description,
@@ -99,7 +102,7 @@ function prepareIssue(db: Database.Database, id: number, year: number): IssueCon
     },
     { requireNumber: true, vatRatesBp: tax.vatRatesBp }
   )
-  return { row, company, client, tax, format, lines, vatRegime, missing }
+  return { row, company, client, tax, format, lines, chargesVat, missing }
 }
 
 /** The Article 18 mentions draft `id` still lacks if it were issued on `today`; `[]` when ready. */
@@ -119,7 +122,7 @@ export function checkDraft(db: Database.Database, id: number, today: string): Mi
 export function issueInvoice(db: Database.Database, id: number, today: string): InvoiceDocument {
   const year = assertToday(today)
   db.transaction(() => {
-    const { row, company, client, tax, format, lines, vatRegime, missing } = prepareIssue(db, id, year)
+    const { row, company, client, tax, format, lines, chargesVat, missing } = prepareIssue(db, id, year)
     if (missing.length > 0) throw new MissingMentionsError(missing)
     // The mentions check passed, so both exist; the guard narrows the types.
     if (company === null || client === null || row.operation_date === null) {
@@ -130,10 +133,12 @@ export function issueInvoice(db: Database.Database, id: number, today: string): 
       quantityThousandths: line.quantityThousandths,
       unitPriceMillimes: line.unitPriceMillimes,
       discountBp: line.discountBp,
-      vatRateBp: vatRegime === 'flat_rate' ? null : line.vatRateBp
+      // No VAT charged (flat-rate supplier or client not subject to VAT): the issued
+      // lines carry no rate, so the document shows none.
+      vatRateBp: chargesVat ? line.vatRateBp : null
     }))
     const totals = calcDocument(inputs, {
-      vatRegime,
+      chargesVat,
       tax,
       clientIsWithholdingAgent: client.withholdingAgent
     })

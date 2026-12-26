@@ -204,6 +204,12 @@ describe('checkMandatoryMentions', () => {
     expect(codes(draft({ lines: [{ ...line, vatRateBp }] }))).toEqual([])
   })
 
+  it('skips every VAT rate check for a client not subject to VAT, and keeps it otherwise', () => {
+    const lines = [{ ...line, vatRateBp: undefined }]
+    expect(codes(draft({ client: { vatRegistered: false }, lines }))).toEqual([])
+    expect(codes(draft({ client: { vatRegistered: true }, lines }))).toEqual(['LINE_VAT_RATE'])
+  })
+
   it('skips every VAT rate check for a flat-rate supplier', () => {
     expect(
       codes(

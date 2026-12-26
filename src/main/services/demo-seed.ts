@@ -51,7 +51,7 @@ const CLIENTS = [
   { type: 'company', name: 'Société Alfa Distribution SA', address: '10 avenue Habib Bourguiba\n3000 Sfax', taxId: '0430900X/A/M/000', email: 'achats@alfa.example', phone: '+216 74 000 001' },
   { type: 'company', name: 'Office Régional du Centre', address: 'Boulevard de l’Environnement\n4000 Sousse', taxId: '1585111C/B/C/001', withholdingAgent: true },
   { type: 'company', name: 'Pharmacie El Amal', address: '5 rue de la République\n8000 Nabeul', taxId: '0876543P/A/C/000', phone: '+216 72 000 002' },
-  { type: 'individual', name: 'Mme Leïla Ben Salah', address: '12 rue Ibn Khaldoun\n7000 Bizerte', vatRegistered: false },
+  { type: 'individual', name: 'Mme Leïla Ben Salah', address: '12 rue Ibn Khaldoun\n7000 Bizerte' },
   { type: 'foreign', name: 'Ferro Import GmbH', address: 'Hafenstrasse 4\n20457 Hamburg, Allemagne', taxId: 'DE812445019', email: 'ordering@ferro.example', vatRegistered: false }
 ] as const
 

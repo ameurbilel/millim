@@ -192,14 +192,14 @@ ${rows}
 </div>`
 }
 
-function totalsTable(document: InvoiceDocument, flatRate: boolean): string {
+function totalsTable(document: InvoiceDocument, noVat: boolean): string {
   const { amounts } = document
   const row = (label: string, value: number, className = ''): string =>
     `<tr${className === '' ? '' : ` class="${className}"`}><th>${label}</th><td class="num">${formatMillimes(value)}</td></tr>`
   const rows = [
     row('Total HT', amounts.totalHt),
-    flatRate ? '' : row('Total TVA', amounts.totalVat),
-    flatRate ? '' : row('Total TTC', amounts.totalTtc),
+    noVat ? '' : row('Total TVA', amounts.totalVat),
+    noVat ? '' : row('Total TTC', amounts.totalTtc),
     amounts.stampDuty === 0 ? '' : row('Timbre fiscal', amounts.stampDuty),
     // Shown with its sign reversed so that the rows add up to the net to pay.
     amounts.withholding === 0 ? '' : row('Retenue à la source', -amounts.withholding),
@@ -226,7 +226,11 @@ function paymentBlock(document: InvoiceDocument): string {
 
 export function renderInvoiceHtml(document: InvoiceDocument, options: InvoiceHtmlOptions): string {
   const creditNote = document.kind === 'credit_note'
-  const flatRate = document.vatRegime === 'flat_rate'
+  const noVat = !document.chargesVat
+  const noVatNote =
+    document.vatRegime === 'flat_rate'
+      ? 'Fournisseur soumis au régime forfaitaire : TVA non facturée.'
+      : 'Client non assujetti à la TVA : TVA non facturée.'
   const showDiscount = document.lines.some((line) => line.discountBp !== 0)
   const title = `${creditNote ? 'Avoir' : 'Facture'} N° ${document.numberText ?? ''}`
   // A credit note's amounts are negative; its title already says it is a credit.
@@ -253,14 +257,14 @@ ${supplierBlock(document, options.logoDataUrl)}
 ${documentBlock(document, options.copy)}
 </header>
 ${clientBlock(document)}
-${linesTable(document.lines, showDiscount, !flatRate)}
+${linesTable(document.lines, showDiscount, !noVat)}
 <div class="summary">
-${flatRate ? '' : vatRecap(document)}
-${totalsTable(document, flatRate)}
+${noVat ? '' : vatRecap(document)}
+${totalsTable(document, noVat)}
 </div>
 <p class="words">${wordsIntro} <strong>${numberToFrenchWords(Math.abs(document.amounts.netToPay))}</strong></p>
 ${paymentBlock(document)}
-${flatRate ? '<p class="note">Fournisseur soumis au régime forfaitaire : TVA non facturée.</p>' : ''}
+${noVat ? `<p class="note">${noVatNote}</p>` : ''}
 </main>
 </body>
 </html>

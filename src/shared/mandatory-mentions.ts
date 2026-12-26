@@ -27,6 +27,8 @@ export type DraftInvoice = {
     name?: string
     address?: string
     taxId?: string
+    /** Subject to VAT; absent means yes. When false no VAT is charged, so no line rate. */
+    vatRegistered?: boolean
   }
   lines: {
     description?: string
@@ -173,7 +175,7 @@ export function checkMandatoryMentions(
         ),
       )
     }
-    if (draft.supplier.vatRegime === 'real') {
+    if (draft.supplier.vatRegime === 'real' && draft.client.vatRegistered !== false) {
       if (!isValidVatRate(line.vatRateBp ?? Number.NaN, options.vatRatesBp)) {
         missing.push(
           mention(

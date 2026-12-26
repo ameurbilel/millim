@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calcDocument,
   calcInvoice,
+  documentChargesVat,
   negateDocumentTotals,
   type DocumentContext,
   type InvoiceLineInput,
@@ -9,7 +10,7 @@ import {
 import { defaultTaxConfig, getVatRates } from '../src/shared/tax-rules'
 
 /** Real VAT regime with the default rates 1900 / 1300 / 700. */
-const calc = (lines: InvoiceLineInput[]) => calcInvoice(lines, { vatRegime: 'real', vatRatesBp: getVatRates() })
+const calc = (lines: InvoiceLineInput[]) => calcInvoice(lines, { chargesVat: true, vatRatesBp: getVatRates() })
 
 /** Valid line to mutate in the validation tests. */
 const line = (over: Partial<InvoiceLineInput>): InvoiceLineInput => ({
@@ -163,20 +164,31 @@ describe('calcInvoice: validation', () => {
   })
 })
 
-describe('calcInvoice: configured rates and flat rate', () => {
+describe('documentChargesVat', () => {
+  it.each([
+    ['real', true, true],
+    ['real', false, false],
+    ['flat_rate', true, false],
+    ['flat_rate', false, false]
+  ] as const)('supplier %s, client subject to VAT %s: charges VAT %s', (regime, clientVatRegistered, expected) => {
+    expect(documentChargesVat(regime, clientVatRegistered)).toBe(expected)
+  })
+})
+
+describe('calcInvoice: configured rates and documents without VAT', () => {
   it('accepts a rate added to the configured list and rejects one removed from it', () => {
-    const options = { vatRegime: 'real' as const, vatRatesBp: [1900, 900] }
+    const options = { chargesVat: true, vatRatesBp: [1900, 900] }
     expect(calcInvoice([line({ unitPriceMillimes: 100000, vatRateBp: 900 })], options).totalVat).toBe(9000)
     expect(() => calcInvoice([line({ vatRateBp: 700 })], options)).toThrow(/not a configured VAT rate/)
   })
 
-  it('charges no VAT for a flat-rate supplier: no group, VAT 0, TTC = HT', () => {
+  it('charges no VAT when the document charges none: no group, VAT 0, TTC = HT', () => {
     const totals = calcInvoice(
       [
         line({ quantityThousandths: 2000, unitPriceMillimes: 150000, vatRateBp: null }),
         line({ unitPriceMillimes: 80500, discountBp: 1000, vatRateBp: null }),
       ],
-      { vatRegime: 'flat_rate', vatRatesBp: getVatRates() },
+      { chargesVat: false, vatRatesBp: getVatRates() },
     )
     expect(totals.vatGroups).toEqual([])
     expect(totals.lines).toEqual([{ totalHt: 300000 }, { totalHt: 72450 }])
@@ -185,17 +197,17 @@ describe('calcInvoice: configured rates and flat rate', () => {
     expect(totals.totalTtc).toBe(372450)
   })
 
-  it('refuses a VAT rate on a flat-rate line and a missing rate on a real-regime line', () => {
+  it('refuses a VAT rate on a line without VAT and a missing rate on a line with VAT', () => {
     expect(() =>
-      calcInvoice([line({ vatRateBp: 1900 })], { vatRegime: 'flat_rate', vatRatesBp: getVatRates() }),
-    ).toThrow(/must be null for a flat-rate supplier/)
+      calcInvoice([line({ vatRateBp: 1900 })], { chargesVat: false, vatRatesBp: getVatRates() }),
+    ).toThrow(/must be null when no VAT is charged/)
     expect(() => calc([line({ vatRateBp: null })])).toThrow(/not a configured VAT rate/)
   })
 })
 
 describe('calcDocument: stamp duty and withholding (steps 5-6)', () => {
   const context = (over: Partial<DocumentContext> = {}): DocumentContext => ({
-    vatRegime: 'real',
+    chargesVat: true,
     tax: defaultTaxConfig(),
     clientIsWithholdingAgent: false,
     ...over,
@@ -221,6 +233,16 @@ describe('calcDocument: stamp duty and withholding (steps 5-6)', () => {
     expect(totals.netToPay).toBe(478551 - 7178)
   })
 
+  it('without VAT, still adds the stamp duty and withholds on the total, which equals the HT', () => {
+    // Test case 1 without VAT: HT 409449 = TTC; 409449 x 150 / 10000 = 6141.735 -> 6142
+    const tax = { ...defaultTaxConfig(), stampDutyMillimes: 1000, withholding: { rateBp: 150, thresholdMillimes: 0 } }
+    const untaxed = caseOne().map((item) => ({ ...item, vatRateBp: null }))
+    const totals = calcDocument(untaxed, context({ chargesVat: false, tax, clientIsWithholdingAgent: true }))
+    expect([totals.totalHt, totals.totalVat, totals.totalTtc]).toEqual([409449, 0, 409449])
+    expect(totals.vatGroups).toEqual([])
+    expect([totals.stampDuty, totals.withholding, totals.netToPay]).toEqual([1000, 6142, 409449 + 1000 - 6142])
+  })
+
   it('withholds nothing below the threshold or for a client that is not an agent', () => {
     const tax = { ...defaultTaxConfig(), withholding: { rateBp: 150, thresholdMillimes: 478552 } }
     expect(calcDocument(caseOne(), context({ tax, clientIsWithholdingAgent: true })).withholding).toBe(0)
@@ -233,7 +255,7 @@ describe('negateDocumentTotals', () => {
   it('cancels a document exactly: every amount plus its negation is 0, with no -0', () => {
     const tax = { ...defaultTaxConfig(), stampDutyMillimes: 1000, withholding: { rateBp: 150, thresholdMillimes: 0 } }
     const totals = calcDocument([...caseOne(), line({ discountBp: 10000 })], {
-      vatRegime: 'real',
+      chargesVat: true,
       tax,
       clientIsWithholdingAgent: true,
     })

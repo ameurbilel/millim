@@ -274,6 +274,7 @@
   },
   "invoices": {
     "title": "Factures",
+    "vatNotChargedWarning": "TVA non facturée : le client n’est pas assujetti à la TVA. La loi fiscale tunisienne lie la TVA à l’opération et au fournisseur, pas au statut du client : faites valider ce choix par votre expert-comptable.",
     "new": "Nouvelle facture",
     "empty": "Aucune facture ne correspond à ces filtres.",
     "markPaid": "Marquer payée",

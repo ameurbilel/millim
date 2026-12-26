@@ -24,7 +24,7 @@ import {
   type InvoiceSummary,
   type PaymentMethod
 } from '../../shared/documents'
-import { calcDocument, type VatGroup } from '../../shared/invoice-calc'
+import { calcDocument, documentChargesVat, type VatGroup } from '../../shared/invoice-calc'
 import type { DocumentKind } from '../../shared/numbering'
 import type { Client, Company } from '../../shared/schemas'
 import { isValidVatRate, type VatRegime } from '../../shared/tax-rules'
@@ -59,6 +59,9 @@ export type InvoiceRow = {
   paid_at: string | null
   created_at: string
 }
+
+/** A client snapshot as stored: those written before migration 003 have no `vatRegistered`. */
+type StoredClientSnapshot = Omit<ClientSnapshot, 'vatRegistered'> & { vatRegistered?: boolean }
 
 type LineRow = {
   position: number
@@ -172,7 +175,8 @@ export function clientSnapshot(client: Client): ClientSnapshot {
     address: client.address,
     email: client.email,
     phone: client.phone,
-    withholdingAgent: client.withholdingAgent
+    withholdingAgent: client.withholdingAgent,
+    vatRegistered: client.vatRegistered
   }
 }
 
@@ -253,7 +257,9 @@ function requireCompany(db: Database.Database): Company {
 /**
  * Totals of a draft with the live regime, tax config and client. Under the real
  * regime every line needs a configured VAT rate; under the flat-rate regime the rate
- * is dropped, because a flat-rate supplier charges no VAT.
+ * is dropped, because a flat-rate supplier charges no VAT. For a client not subject
+ * to VAT the rates are kept on the draft (so choosing another client restores them)
+ * but not applied; `issueInvoice` drops them.
  */
 function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
   const company = requireCompany(db)
@@ -265,11 +271,12 @@ function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
   }
 
   const regime: VatRegime = company.vatRegime
+  const chargesVat = documentChargesVat(regime, client?.vatRegistered ?? true)
   const lines = data.lines.map((line) => ({
     ...line,
     vatRateBp: regime === 'flat_rate' ? null : line.vatRateBp
   }))
-  if (regime === 'real') {
+  if (chargesVat) {
     const issues = lines.flatMap((line, index) =>
       line.vatRateBp !== null && isValidVatRate(line.vatRateBp, tax.vatRatesBp)
         ? []
@@ -286,11 +293,10 @@ function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
   }
   if (lines.length === 0) return { lines: [], groups: [], amounts: ZERO_AMOUNTS }
 
-  const totals = calcDocument(lines, {
-    vatRegime: regime,
-    tax,
-    clientIsWithholdingAgent: client?.withholdingAgent ?? false
-  })
+  const totals = calcDocument(
+    lines.map((line) => (chargesVat ? line : { ...line, vatRateBp: null })),
+    { chargesVat, tax, clientIsWithholdingAgent: client?.withholdingAgent ?? false }
+  )
   return {
     lines: lines.map((line, index) => ({
       position: index + 1,
@@ -373,7 +379,8 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
   let client: ClientSnapshot | null
   if (row.status === 'issued') {
     company = JSON.parse(row.company_snapshot ?? 'null') as CompanySnapshot
-    client = JSON.parse(row.client_snapshot ?? 'null') as ClientSnapshot
+    const stored = JSON.parse(row.client_snapshot ?? 'null') as StoredClientSnapshot | null
+    client = stored === null ? null : { ...stored, vatRegistered: stored.vatRegistered ?? true }
   } else {
     const live = getCompany(db)
     company = live === null ? null : companySnapshot(live)
@@ -406,6 +413,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
     company,
     client,
     vatRegime: company?.vatRegime ?? 'real',
+    chargesVat: documentChargesVat(company?.vatRegime ?? 'real', client?.vatRegistered ?? true),
     lines: readLines(db, id),
     vatGroups: readGroups(db, id),
     amounts: {

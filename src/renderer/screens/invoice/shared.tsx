@@ -87,12 +87,12 @@ export function DueDate({ doc }: { doc: StatusFields }): JSX.Element {
  * apply, task 5.4) and the net to pay. Every figure comes from `calcDocument` or from
  * the stored amounts: nothing is added up here. `null` shows dashes.
  */
-export function TotalsPanel({ totals, flatRate }: { totals: Totals | null; flatRate: boolean }): JSX.Element {
+export function TotalsPanel({ totals, noVat }: { totals: Totals | null; noVat: boolean }): JSX.Element {
   const { t } = useI18n()
   const show = (value: number): string => (totals === null ? '—' : money(value))
   return (
     <div className={styles.totals}>
-      {!flatRate && totals !== null && totals.vatGroups.length > 0 && (
+      {!noVat && totals !== null && totals.vatGroups.length > 0 && (
         <table className={styles.vatTable}>
           <thead>
             <tr>
@@ -115,7 +115,7 @@ export function TotalsPanel({ totals, flatRate }: { totals: Totals | null; flatR
       <dl className={styles.totalRows}>
         <dt>{t('invoices.totals.totalHt')}</dt>
         <dd>{show(totals?.totalHt ?? 0)}</dd>
-        {flatRate ? (
+        {noVat ? (
           <>
             <dt>{t('invoices.totals.totalVat')}</dt>
             <dd className={styles.muted}>{t('invoices.totals.noVat')}</dd>

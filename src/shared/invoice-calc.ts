@@ -24,7 +24,7 @@ export type InvoiceLineInput = {
   quantityThousandths: number
   unitPriceMillimes: number
   discountBp: number
-  /** A configured rate under the real regime; `null` under the flat-rate regime. */
+  /** A configured rate when VAT is charged; `null` when it is not (`documentChargesVat`). */
   vatRateBp: number | null
 }
 
@@ -32,7 +32,7 @@ export type VatGroup = { rateBp: number; baseHt: number; vat: number }
 
 export type InvoiceTotals = {
   lines: { totalHt: number }[]
-  /** One entry per rate present in the invoice, sorted by rateBp descending; empty under flat rate. */
+  /** One entry per rate present in the invoice, sorted by rateBp descending; empty without VAT. */
   vatGroups: VatGroup[]
   totalHt: number
   totalVat: number
@@ -40,7 +40,8 @@ export type InvoiceTotals = {
 }
 
 export type CalcOptions = {
-  vatRegime: VatRegime
+  /** `documentChargesVat(...)`: false means every line is untaxed and carries no rate. */
+  chargesVat: boolean
   vatRatesBp: readonly number[]
 }
 
@@ -52,10 +53,22 @@ export type DocumentTotals = InvoiceTotals & {
 }
 
 export type DocumentContext = {
-  vatRegime: VatRegime
+  /** `documentChargesVat(...)` for this document's supplier and client. */
+  chargesVat: boolean
   tax: TaxConfig
   /** True when the client is flagged as a withholding agent (`client.withholding_agent`). */
   clientIsWithholdingAgent: boolean
+}
+
+/**
+ * Whether a document charges VAT: the supplier is under the real regime and the
+ * client is subject to VAT (`client.vatRegistered`). A flat-rate supplier never
+ * charges VAT. Not charging VAT to a client who is not subject to it is the
+ * human's decision (PROGRESS.md 2.2d): Tunisian law ties VAT to the operation and
+ * the supplier, not to the buyer, so the UI warns on such documents.
+ */
+export function documentChargesVat(vatRegime: VatRegime, clientVatRegistered: boolean): boolean {
+  return vatRegime === 'real' && clientVatRegistered
 }
 
 const THOUSANDTHS = 1000n
@@ -90,9 +103,9 @@ function lineTotalHt(line: InvoiceLineInput, where: string, options: CalcOptions
       `${where}: discountBp must be an integer between 0 and 10000, got ${String(discountBp)}`,
     )
   }
-  if (options.vatRegime === 'flat_rate') {
+  if (!options.chargesVat) {
     if (vatRateBp !== null) {
-      throw new RangeError(`${where}: vatRateBp must be null for a flat-rate supplier, got ${String(vatRateBp)}`)
+      throw new RangeError(`${where}: vatRateBp must be null when no VAT is charged, got ${String(vatRateBp)}`)
     }
   } else if (vatRateBp === null || !isValidVatRate(vatRateBp, options.vatRatesBp)) {
     throw new RangeError(
@@ -145,7 +158,7 @@ export function calcInvoice(lines: InvoiceLineInput[], options: CalcOptions): In
     }))
     .sort((a, b) => b.rateBp - a.rateBp)
 
-  // Step 4. Flat-rate lines carry no rate, so their base joins the total directly.
+  // Step 4. Untaxed lines carry no rate, so their base joins the total directly.
   const totalHt = toSafeMillimes(
     vatGroups.reduce((sum, group) => sum + BigInt(group.baseHt), untaxedHt),
     'calcInvoice: total excl. VAT',
@@ -166,7 +179,7 @@ export function calcInvoice(lines: InvoiceLineInput[], options: CalcOptions): In
  * total incl. VAT + stamp duty - withholding.
  */
 export function calcDocument(lines: InvoiceLineInput[], context: DocumentContext): DocumentTotals {
-  const totals = calcInvoice(lines, { vatRegime: context.vatRegime, vatRatesBp: context.tax.vatRatesBp })
+  const totals = calcInvoice(lines, { chargesVat: context.chargesVat, vatRatesBp: context.tax.vatRatesBp })
   const stampDuty = context.tax.stampDutyMillimes ?? 0
   const rule = context.tax.withholding
   const withholding =

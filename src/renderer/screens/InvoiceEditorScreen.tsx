@@ -1,7 +1,7 @@
 import { useMemo, useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
 import { PAYMENT_METHODS, draftInputSchema, type DraftInput, type InvoiceDocument, type PaymentMethod } from '@shared/documents'
-import { calcDocument, type DocumentTotals, type InvoiceLineInput } from '@shared/invoice-calc'
+import { calcDocument, documentChargesVat, type DocumentTotals, type InvoiceLineInput } from '@shared/invoice-calc'
 import type { MissingMention } from '@shared/mandatory-mentions'
 import { basisPointsToPercent } from '@shared/reports'
 import { ApiError, call, fieldErrors } from '../api'
@@ -117,6 +117,9 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
   const [confirm, setConfirm] = useState<'issue' | 'delete' | null>(null)
 
   const client = clients.data?.find((item) => item.id === clientId) ?? null
+  /** No VAT for a flat-rate supplier or a client not subject to VAT; line rates are kept but not applied. */
+  const chargesVat = documentChargesVat(company?.vatRegime ?? 'real', client?.vatRegistered ?? true)
+  const vatNotChargedForClient = !flatRate && client !== null && !client.vatRegistered
 
   /** The calculable lines (in order) and their totals; the others wait until complete. */
   const calc = useMemo(() => {
@@ -124,9 +127,9 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
     lines.forEach((line, index) => {
       const quantityThousandths = parseQuantity(line.quantity)
       const discountBp = parseDiscount(line.discount)
-      const vatRateBp = flatRate ? null : line.vatRateBp
+      const vatRateBp = chargesVat ? line.vatRateBp : null
       if (quantityThousandths === null || discountBp === null || line.unitPrice === null) return
-      if (!flatRate && (vatRateBp === null || !rates.includes(vatRateBp))) return
+      if (chargesVat && (vatRateBp === null || !rates.includes(vatRateBp))) return
       inputs.push({ index, input: { quantityThousandths, unitPriceMillimes: line.unitPrice, discountBp, vatRateBp } })
     })
     if (inputs.length === 0) return null
@@ -135,7 +138,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
       totals = calcDocument(
         inputs.map((item) => item.input),
         {
-          vatRegime: flatRate ? 'flat_rate' : 'real',
+          chargesVat,
           tax: settings.tax,
           clientIsWithholdingAgent: client?.withholdingAgent ?? false
         }
@@ -147,7 +150,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
     }
     const lineTotals = new Map(inputs.map((item, position) => [item.index, totals.lines[position]?.totalHt ?? 0]))
     return { totals, lineTotals, partial: inputs.length < lines.length }
-  }, [lines, flatRate, rates, settings.tax, client])
+  }, [lines, chargesVat, rates, settings.tax, client])
 
   const updateLine = (key: number, patch: Partial<LineForm>): void =>
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)))
@@ -278,6 +281,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
       )}
       <ErrorBanner error={clients.error ?? products.error} />
       {mentions.length > 0 && <ErrorBanner error={new ApiError({ code: 'MISSING_MENTIONS', message: '', mentions })} />}
+      {vatNotChargedForClient && <Banner tone="warning">{t('invoices.vatNotChargedWarning')}</Banner>}
 
       <Card title={t('editor.details')}>
         <div className={ui.grid2}>
@@ -441,7 +445,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
                       {cellError(`${path}.discountBp`)}
                     </td>
                     <td className={styles.vat}>
-                      {flatRate ? (
+                      {!chargesVat ? (
                         <span className={styles.muted}>{t('editor.noVat')}</span>
                       ) : (
                         <Select
@@ -488,7 +492,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
         <div className={styles.linesFooter}>
           <Button onClick={() => setLines((current) => [...current, blankLine()])}>{t('editor.addLine')}</Button>
           <div className={ui.stack}>
-            <TotalsPanel totals={calc?.totals ?? null} flatRate={flatRate} />
+            <TotalsPanel totals={calc?.totals ?? null} noVat={!chargesVat} />
             {calc?.partial === true && <span className={styles.muted}>{t('editor.partialTotals')}</span>}
           </div>
         </div>

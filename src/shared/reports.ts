@@ -11,7 +11,7 @@ export type VatSummaryPeriod = {
   period: string
   documentCount: number
   groups: VatSummaryGroup[]
-  /** Base of lines without VAT (flat-rate supplier). */
+  /** Base of lines without VAT (flat-rate supplier, or a client not subject to VAT). */
   untaxedHt: number
   totalHt: number
   totalVat: number

@@ -227,6 +227,62 @@ describe('issueInvoice (task 2.4b)', () => {
   })
 })
 
+describe('client not subject to VAT (2.2d)', () => {
+  const PRIVATE_PERSON = { type: 'individual', name: 'Mme Ben Salah', address: 'Bizerte', vatRegistered: false } as const
+
+  it('saves a draft without VAT but keeps its line rates, which apply again for a client subject to VAT', () => {
+    const personId = createClient(db, PRIVATE_PERSON).id
+    const draft = createDraft(db, draftInput({ clientId: personId }))
+    expect(draft.chargesVat).toBe(false)
+    expect(draft.lines.map((line) => line.vatRateBp)).toEqual([1900, 700, 1900])
+    expect(draft.vatGroups).toEqual([])
+    expect([draft.amounts.totalHt, draft.amounts.totalVat, draft.amounts.totalTtc]).toEqual([409449, 0, 409449])
+
+    const switched = updateDraft(db, draft.id, draftInput())
+    expect(switched.chargesVat).toBe(true)
+    expect([switched.amounts.totalVat, switched.amounts.totalTtc]).toEqual([69102, 478551])
+  })
+
+  it('accepts a line without a rate for such a client', () => {
+    const personId = createClient(db, PRIVATE_PERSON).id
+    const lines = CASE_ONE.map((line) => ({ ...line, vatRateBp: null }))
+    expect(createDraft(db, draftInput({ clientId: personId, lines })).amounts.totalTtc).toBe(409449)
+  })
+
+  it('issues without VAT, keeps the stamp duty, and freezes the status in the snapshot', () => {
+    saveTaxConfig(db, { ...defaultTaxConfig(), stampDutyMillimes: 1000 })
+    const personId = createClient(db, PRIVATE_PERSON).id
+    const issued = issueInvoice(db, createDraft(db, draftInput({ clientId: personId })).id, TODAY)
+    expect(issued.chargesVat).toBe(false)
+    expect(issued.client?.vatRegistered).toBe(false)
+    expect(issued.lines.every((line) => line.vatRateBp === null)).toBe(true)
+    expect(issued.vatGroups).toEqual([])
+    expect(issued.amounts).toEqual({
+      totalHt: 409449,
+      totalVat: 0,
+      totalTtc: 409449,
+      stampDuty: 1000,
+      withholding: 0,
+      netToPay: 410449
+    })
+
+    updateClient(db, personId, { ...PRIVATE_PERSON, vatRegistered: true })
+    const reread = getInvoice(db, issued.id)
+    expect(reread?.chargesVat).toBe(false)
+    expect(reread?.amounts.totalVat).toBe(0)
+  })
+
+  it('cancels such an invoice with a credit note that charges no VAT either', () => {
+    const personId = createClient(db, PRIVATE_PERSON).id
+    const issued = issueInvoice(db, createDraft(db, draftInput({ clientId: personId })).id, TODAY)
+    updateClient(db, personId, { ...PRIVATE_PERSON, vatRegistered: true })
+    const credit = createCreditNote(db, issued.id, TODAY)
+    expect(credit.chargesVat).toBe(false)
+    expect(credit.vatGroups).toEqual([])
+    expect([credit.amounts.totalVat, credit.amounts.totalTtc]).toEqual([0, -409449])
+  })
+})
+
 describe('createCreditNote (task 2.5)', () => {
   it('cancels the whole invoice: AV-2026/0001, negated lines, totals summing to zero', () => {
     saveTaxConfig(db, { ...defaultTaxConfig(), stampDutyMillimes: 1000 })

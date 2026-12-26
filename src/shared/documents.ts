@@ -92,6 +92,11 @@ export type ClientSnapshot = {
   email: string | null
   phone: string | null
   withholdingAgent: boolean
+  /**
+   * Subject to VAT when the document was issued. Snapshots written before this field
+   * existed lack it and are read as true: VAT was always charged then.
+   */
+  vatRegistered: boolean
 }
 
 export type DocumentLine = {
@@ -136,6 +141,11 @@ export type InvoiceDocument = {
   client: ClientSnapshot | null
   /** The supplier's regime: from the snapshot once issued, else from the live profile. */
   vatRegime: VatRegime
+  /**
+   * `documentChargesVat(vatRegime, client.vatRegistered)`: false for a flat-rate
+   * supplier or a client not subject to VAT (no client yet counts as subject).
+   */
+  chargesVat: boolean
   lines: DocumentLine[]
   vatGroups: VatGroup[]
   amounts: DocumentAmounts

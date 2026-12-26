@@ -33,9 +33,11 @@ function issuedInvoice(): InvoiceDocument {
       address: '5 avenue Habib Bourguiba\n4000 Sousse',
       email: null,
       phone: null,
-      withholdingAgent: false
+      withholdingAgent: false,
+      vatRegistered: true
     },
     vatRegime: 'real',
+    chargesVat: true,
     lines: [
       { position: 1, description: 'Ligne A conseil', quantityThousandths: 2000, unitPriceMillimes: 150000, discountBp: 0, vatRateBp: 1900, lineTotalHt: 300000 },
       { position: 2, description: 'Ligne B livres', quantityThousandths: 1000, unitPriceMillimes: 80500, discountBp: 1000, vatRateBp: 700, lineTotalHt: 72450 },
@@ -162,6 +164,7 @@ describe('renderInvoiceHtml', () => {
   it('prints no VAT for a flat-rate supplier, with a neutral note', () => {
     const document = issuedInvoice()
     document.vatRegime = 'flat_rate'
+    document.chargesVat = false
     document.lines = document.lines.map((line) => ({ ...line, vatRateBp: null }))
     document.vatGroups = []
     document.amounts = { totalHt: 409449, totalVat: 0, totalTtc: 409449, stampDuty: 0, withholding: 0, netToPay: 409449 }
@@ -170,6 +173,24 @@ describe('renderInvoiceHtml', () => {
     expect(page).not.toContain('19 %')
     expect(page).toContain('Fournisseur soumis au régime forfaitaire : TVA non facturée.')
     expect(page).toContain('NET À PAYER 409,449 TND')
+  })
+
+  it('prints no VAT for a client not subject to VAT, and says why', () => {
+    const document = issuedInvoice()
+    if (document.client === null) throw new Error('the fixture has a client')
+    document.client = { ...document.client, vatRegistered: false }
+    document.chargesVat = false
+    document.lines = document.lines.map((line) => ({ ...line, vatRateBp: null }))
+    document.vatGroups = []
+    document.amounts = { totalHt: 409449, totalVat: 0, totalTtc: 409449, stampDuty: 1000, withholding: 0, netToPay: 410449 }
+    const page = text(render(document))
+    expect(page).not.toContain('Récapitulatif TVA')
+    expect(page).not.toContain('Total TTC')
+    expect(page).not.toContain('19 %')
+    expect(page).toContain('Client non assujetti à la TVA : TVA non facturée.')
+    expect(page).not.toContain('régime forfaitaire')
+    expect(page).toContain('Timbre fiscal 1,000 TND')
+    expect(page).toContain('NET À PAYER 410,449 TND')
   })
 
   it('omits the discount column when every discount is 0', () => {

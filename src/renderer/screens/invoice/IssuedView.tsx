@@ -35,7 +35,7 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
   const [error, setError] = useState<unknown>(null)
   const isInvoice = doc.kind === 'invoice'
   const { originalInvoiceId, creditNoteId } = doc
-  const flatRate = doc.vatRegime === 'flat_rate'
+  const vatNotChargedForClient = doc.vatRegime === 'real' && doc.client?.vatRegistered === false
 
   async function run(action: () => Promise<void>): Promise<void> {
     setBusy(true)
@@ -100,6 +100,7 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
       </div>
 
       <ErrorBanner error={error} />
+      {vatNotChargedForClient && <Banner tone="warning">{t('invoices.vatNotChargedWarning')}</Banner>}
 
       {originalInvoiceId !== null && (
         <Banner tone="info">
@@ -290,7 +291,7 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
         </div>
         <div className={styles.linesFooter}>
           <span />
-          <TotalsPanel totals={{ ...doc.amounts, vatGroups: doc.vatGroups }} flatRate={flatRate} />
+          <TotalsPanel totals={{ ...doc.amounts, vatGroups: doc.vatGroups }} noVat={!doc.chargesVat} />
         </div>
       </Card>
 
