@@ -322,21 +322,22 @@ describe('VAT status (assujetti à la TVA)', () => {
     expect(createClient(db, { ...INPUT, taxId, vatRegistered: expected }).vatRegistered).toBe(expected)
   })
 
-  it('rejects a value that contradicts the VAT code of the matricule, and stores nothing', () => {
-    expect(() => createClient(db, { ...INPUT, taxId: '430900X N/M/000', vatRegistered: true })).toThrow(
-      /VAT code N: the client is not subject to VAT/
-    )
-    expect(() => createClient(db, { ...INPUT, vatRegistered: false })).toThrow(/VAT code A: the client is subject to VAT/)
-    expect(clientCount()).toBe(0)
+  it('keeps an explicit value that differs from the VAT code of the matricule', () => {
+    const overriddenN = createClient(db, { ...INPUT, taxId: '430900X N/M/000', vatRegistered: true })
+    const overriddenA = createClient(db, { ...INPUT, vatRegistered: false })
+    expect(storedClient(overriddenN.id).vatRegistered).toBe(true)
+    expect(storedClient(overriddenA.id).vatRegistered).toBe(false)
   })
 
-  it('lets an edit change the status, and follows the matricule once one is added', () => {
+  it('lets an edit change the status, with or without a matricule', () => {
     const created = createClient(db, PRIVATE_PERSON)
     expect(updateClient(db, created.id, { ...PRIVATE_PERSON, vatRegistered: false }).vatRegistered).toBe(false)
     expect(updateClient(db, created.id, { ...PRIVATE_PERSON, vatRegistered: true }).vatRegistered).toBe(true)
-    const withCode = updateClient(db, created.id, { ...PRIVATE_PERSON, taxId: '1585111C N/C/001' })
-    expect(withCode.vatRegistered).toBe(false)
-    expect(storedClient(created.id).vatRegistered).toBe(false)
+    // A matricule added without a value proposes its code; an explicit value overrides it.
+    expect(updateClient(db, created.id, { ...PRIVATE_PERSON, taxId: '1585111C N/C/001' }).vatRegistered).toBe(false)
+    const overridden = updateClient(db, created.id, { ...PRIVATE_PERSON, taxId: '1585111C N/C/001', vatRegistered: true })
+    expect(overridden.vatRegistered).toBe(true)
+    expect(storedClient(created.id).vatRegistered).toBe(true)
   })
 })
 

@@ -136,9 +136,9 @@ const optionalClientTaxId = z
  * invoice, which is the moment the law actually applies.
  *
  * `vatRegistered` ("assujetti à la TVA", `migrations/003_client_vat_registered.sql`)
- * defaults to true. A valid Tunisian matricule decides it through its VAT code
- * letter (A, B, D, P = subject; N = not subject): an absent value is taken from the
- * code, and an explicit value contradicting the code is rejected.
+ * is what the user says. When absent it is read from a valid Tunisian matricule's
+ * VAT code letter (A, B, D, P = subject; N = not subject), and is true without one.
+ * An explicit value always wins, even when it differs from the code.
  */
 export const clientInputSchema = z
   .object({
@@ -156,19 +156,7 @@ export const clientInputSchema = z
   .superRefine((data, ctx) => {
     if (data.type === 'foreign' || data.taxId === null) return
     const parsed = parseTaxId(data.taxId)
-    if (!parsed.ok) {
-      ctx.addIssue({ code: 'custom', path: ['taxId'], message: parsed.error })
-      return
-    }
-    if (data.vatRegistered !== undefined && data.vatRegistered !== parsed.vatRegistered) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['vatRegistered'],
-        message: `matricule fiscal ${parsed.normalized} has VAT code ${parsed.vatCode}: the client is ${
-          parsed.vatRegistered ? '' : 'not '
-        }subject to VAT`
-      })
-    }
+    if (!parsed.ok) ctx.addIssue({ code: 'custom', path: ['taxId'], message: parsed.error })
   })
   .transform((data): ClientFields => {
     const vatRegistered = data.vatRegistered ?? true
@@ -177,7 +165,7 @@ export const clientInputSchema = z
     // deterministic, exactly as in `taxIdSchema`.
     const parsed = parseTaxId(data.taxId)
     return parsed.ok
-      ? { ...data, taxId: parsed.normalized, vatRegistered: parsed.vatRegistered }
+      ? { ...data, taxId: parsed.normalized, vatRegistered: data.vatRegistered ?? parsed.vatRegistered }
       : { ...data, vatRegistered }
   })
 
@@ -195,7 +183,7 @@ export type Client = {
   email: string | null
   phone: string | null
   withholdingAgent: boolean
-  /** Subject to VAT ("assujetti à la TVA"); agrees with the matricule's VAT code. */
+  /** Subject to VAT ("assujetti à la TVA"); proposed from the matricule's VAT code, editable. */
   vatRegistered: boolean
   /** ISO-8601 UTC timestamp, written once by `createClient` and never updated. */
   createdAt: string

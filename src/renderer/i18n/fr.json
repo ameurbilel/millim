@@ -209,9 +209,10 @@
     "taxIdNormalized": "Sera enregistré sous la forme {value}.",
     "taxIdRequiredForCompany": "Obligatoire pour facturer une entreprise : vous pouvez enregistrer sans, mais l’émission de la facture sera refusée tant qu’il manque.",
     "foreignIdHint": "Identifiant du client dans son pays (facultatif), enregistré tel quel. Les mentions exigées pour un client étranger sont à confirmer avec un comptable.",
-    "vatRegisteredHint": "Coché par défaut. Avec un matricule fiscal tunisien valide, la valeur est déduite de son code TVA.",
-    "vatRegisteredFromCode": "Déduit du matricule fiscal : code TVA {code}, client assujetti.",
-    "vatNotRegisteredFromCode": "Déduit du matricule fiscal : code TVA {code}, client non assujetti.",
+    "vatRegisteredHint": "Coché par défaut. Un matricule fiscal tunisien valide propose la valeur de son code TVA ; vous pouvez la modifier.",
+    "vatRegisteredFromCode": "Proposé d’après le matricule fiscal : code TVA {code}, client assujetti. Modifiable.",
+    "vatNotRegisteredFromCode": "Proposé d’après le matricule fiscal : code TVA {code}, client non assujetti. Modifiable.",
+    "vatStatusDiffersFromCode": "Ne correspond pas au code TVA {code} du matricule fiscal : vérifiez la situation du client.",
     "withholdingHint": "N’a d’effet que si la retenue à la source est configurée dans les Paramètres.",
     "withholdingOff": "Elle est actuellement désactivée.",
     "withholdingOn": "Elle est actuellement configurée.",
@@ -229,7 +230,7 @@
       "email": "Adresse e-mail invalide.",
       "phone": "Numéro de téléphone invalide.",
       "withholdingAgent": "Valeur invalide.",
-      "vatRegistered": "Ne correspond pas au code TVA du matricule fiscal."
+      "vatRegistered": "Valeur invalide."
     }
   },
   "products": {
