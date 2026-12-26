@@ -7,7 +7,7 @@ import { useQuery } from '../../hooks'
 import { useI18n } from '../../i18n'
 import { useRouter } from '../../router'
 import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, ErrorBanner, PageHeader, TextInput, ui, useToast } from '../../ui'
-import { DeleteDocumentDialog, KindBadge, StatusBadge, TotalsPanel } from './shared'
+import { DeleteDocumentDialog, KindBadge, PartyCards, StatusBadge, TotalsPanel } from './shared'
 import styles from './invoice.module.css'
 
 /** The printable HTML of the document, shown in a sandboxed frame (no script runs). */
@@ -44,7 +44,7 @@ export function IssuedView({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const isInvoice = doc.kind === 'invoice'
-  const { originalInvoiceId, creditNoteId } = doc
+  const { originalInvoiceId, creditNoteId, deliveryNoteId } = doc
   // A credit note mirrors its invoice: the invoice it cancels is locked until it is deleted.
   const credited = isInvoice && creditNoteId !== null
   const vatNotChargedForClient = doc.vatRegime === 'real' && doc.client?.vatRegistered === false
@@ -152,6 +152,17 @@ export function IssuedView({
         </Banner>
       )}
 
+      {deliveryNoteId !== null && (
+        <Banner tone="info">
+          <div className={ui.row}>
+            <span>{t('invoiceView.deliveryNote', { number: doc.deliveryNoteNumberText ?? '' })}</span>
+            <Button size="small" onClick={() => navigate({ name: 'deliveryNote', id: deliveryNoteId })}>
+              {t('invoiceView.openDeliveryNote')}
+            </Button>
+          </div>
+        </Banner>
+      )}
+
       {preview && (
         <Card>
           <Preview id={doc.id} copy={copy} />
@@ -197,82 +208,7 @@ export function IssuedView({
         </Card>
       )}
 
-      <div className={ui.grid2}>
-        <Card title={t('invoiceView.supplier')}>
-          {doc.company === null ? (
-            <span className={styles.muted}>—</span>
-          ) : (
-            <>
-              <p className={styles.partyName}>{doc.company.legalName}</p>
-              <dl className={styles.party}>
-                <dt>{t('invoiceView.taxId')}</dt>
-                <dd>{doc.company.taxId}</dd>
-                <dt>{t('invoiceView.address')}</dt>
-                <dd>{doc.company.address}</dd>
-                {doc.company.phone !== null && (
-                  <>
-                    <dt>{t('invoiceView.phone')}</dt>
-                    <dd>{doc.company.phone}</dd>
-                  </>
-                )}
-                {doc.company.email !== null && (
-                  <>
-                    <dt>{t('invoiceView.email')}</dt>
-                    <dd>{doc.company.email}</dd>
-                  </>
-                )}
-                {doc.company.rib !== null && (
-                  <>
-                    <dt>{t('invoiceView.rib')}</dt>
-                    <dd>{doc.company.rib}</dd>
-                  </>
-                )}
-                <dt>{t('invoiceView.vatRegime')}</dt>
-                <dd>{t(`vatRegimes.${doc.company.vatRegime}`)}</dd>
-              </dl>
-            </>
-          )}
-        </Card>
-        <Card title={t('invoiceView.client')}>
-          {doc.client === null ? (
-            <span className={styles.muted}>—</span>
-          ) : (
-            <>
-              <p className={styles.partyName}>{doc.client.name}</p>
-              <dl className={styles.party}>
-                <dt>{t('invoiceView.clientType')}</dt>
-                <dd>{t(`clientTypes.${doc.client.type}`)}</dd>
-                {doc.client.taxId !== null && (
-                  <>
-                    <dt>{t('invoiceView.taxId')}</dt>
-                    <dd>{doc.client.taxId}</dd>
-                  </>
-                )}
-                <dt>{t('invoiceView.address')}</dt>
-                <dd>{doc.client.address}</dd>
-                {doc.client.phone !== null && (
-                  <>
-                    <dt>{t('invoiceView.phone')}</dt>
-                    <dd>{doc.client.phone}</dd>
-                  </>
-                )}
-                {doc.client.email !== null && (
-                  <>
-                    <dt>{t('invoiceView.email')}</dt>
-                    <dd>{doc.client.email}</dd>
-                  </>
-                )}
-                {doc.client.withholdingAgent && (
-                  <>
-                    <dt>{t('invoiceView.withholding')}</dt>
-                    <dd>{t('invoiceView.withholdingAgent')}</dd>
-                  </>
-                )}
-              </dl>
-            </>
-          )}
-        </Card>
-      </div>
+      <PartyCards company={doc.company} client={doc.client} />
 
       <Card title={t('invoiceView.lines')}>
         <div className={ui.tableWrap}>

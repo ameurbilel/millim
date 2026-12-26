@@ -14,12 +14,20 @@
 /** The two document kinds, matching `invoice.kind` in `migrations/001_init.sql:52`. */
 export type DocumentKind = 'invoice' | 'credit_note'
 
-const KINDS: readonly DocumentKind[] = ['invoice', 'credit_note']
+/**
+ * Every numbered series: the two invoice kinds, plus the delivery notes
+ * (`delivery_note` table), numbered in their own uninterrupted series (CTVA art. 18
+ * § III-3 applies the invoice rules to delivery notes).
+ */
+export type SequenceKind = DocumentKind | 'delivery_note'
+
+const KINDS: readonly SequenceKind[] = ['invoice', 'credit_note', 'delivery_note']
 
 /** How a document number is printed: prefix by kind, then `year/number` padded to `digits`. */
 export type NumberFormat = {
   invoicePrefix: string
   creditNotePrefix: string
+  deliveryNotePrefix: string
   /** Fewer digits are padded with zeros; more are kept whole, never truncated. */
   digits: number
 }
@@ -27,7 +35,14 @@ export type NumberFormat = {
 export const DEFAULT_NUMBER_FORMAT: NumberFormat = {
   invoicePrefix: '',
   creditNotePrefix: 'AV-',
+  deliveryNotePrefix: 'BL-',
   digits: 4
+}
+
+const PREFIX_OF: Record<SequenceKind, keyof NumberFormat & `${string}Prefix`> = {
+  invoice: 'invoicePrefix',
+  credit_note: 'creditNotePrefix',
+  delivery_note: 'deliveryNotePrefix'
 }
 
 /** Outside this range a year is a typo, and it would open a sequence row nobody lists. */
@@ -61,12 +76,13 @@ export function assertDocumentNumber(value: unknown): void {
 /**
  * Render `year/number` with the prefix of the kind: with the default format
  * `formatDocumentNumber('invoice', 2026, 1)` is `2026/0001`,
- * `formatDocumentNumber('credit_note', 2026, 12345)` is `AV-2026/12345`. Throws
+ * `formatDocumentNumber('credit_note', 2026, 12345)` is `AV-2026/12345`,
+ * `formatDocumentNumber('delivery_note', 2026, 1)` is `BL-2026/0001`. Throws
  * RangeError for an unknown kind, a year outside 2000-9999, or a number that is not a
  * positive safe integer.
  */
 export function formatDocumentNumber(
-  kind: DocumentKind,
+  kind: SequenceKind,
   year: number,
   number: number,
   format: NumberFormat = DEFAULT_NUMBER_FORMAT
@@ -74,8 +90,7 @@ export function formatDocumentNumber(
   assertDocumentKind(kind)
   assertDocumentYear(year)
   assertDocumentNumber(number)
-  const prefix = kind === 'invoice' ? format.invoicePrefix : format.creditNotePrefix
-  return `${prefix}${year}/${String(number).padStart(format.digits, '0')}`
+  return `${format[PREFIX_OF[kind]]}${year}/${String(number).padStart(format.digits, '0')}`
 }
 
 /** Safe in a file name: `2026/0001` -> `2026-0001`, `AV-2026/0001` -> `AV-2026-0001`. */

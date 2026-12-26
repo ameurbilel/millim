@@ -6,6 +6,7 @@
   },
   "nav": {
     "invoices": "Factures",
+    "deliveryNotes": "Bons de livraison",
     "clients": "Clients",
     "products": "Produits",
     "reports": "Déclaration TVA",
@@ -158,14 +159,17 @@
       "title": "Numérotation",
       "invoicePrefix": "Préfixe des factures",
       "creditNotePrefix": "Préfixe des avoirs",
+      "deliveryNotePrefix": "Préfixe des bons de livraison",
       "digits": "Nombre de chiffres",
       "digitsHint": "Entre 1 et 8.",
       "digitsInvalid": "Saisissez un nombre entier entre 1 et 8.",
       "prefixInvalid": "12 caractères au plus : lettres, chiffres, espaces et - _ . /",
       "prefixSame": "Les factures et les avoirs doivent avoir des préfixes différents.",
+      "deliveryNotePrefixSame": "Les bons de livraison doivent avoir un préfixe différent de ceux des factures et des avoirs.",
       "preview": "Aperçu du premier numéro de l’année",
       "previewInvoice": "Facture :",
       "previewCreditNote": "Avoir :",
+      "previewDeliveryNote": "Bon de livraison :",
       "previewUnavailable": "Corrigez les champs pour voir l’aperçu.",
       "neverRewritten": "Les numéros déjà attribués ne sont jamais réécrits : le nouveau format s’applique aux prochains documents émis.",
       "saved": "Numérotation enregistrée."
@@ -331,6 +335,19 @@
       "netToPay": "Net à payer"
     }
   },
+  "deliveryNotes": {
+    "title": "Bons de livraison",
+    "new": "Nouveau bon de livraison",
+    "empty": "Aucun bon de livraison ne correspond à ces filtres.",
+    "searchPlaceholder": "Numéro, facture ou client",
+    "invoiceCancelled": "Facture annulée",
+    "columns": {
+      "number": "Numéro",
+      "date": "Date",
+      "client": "Client",
+      "invoice": "Facture"
+    }
+  },
   "editor": {
     "titleNew": "Nouvelle facture",
     "titleDraft": "Brouillon de facture",
@@ -376,7 +393,11 @@
       "unitPrice": "Saisissez un prix unitaire HT valide.",
       "discount": "Saisissez une remise entre 0 et 100 % (2 décimales au plus).",
       "vatRate": "Choisissez un taux de TVA configuré."
-    }
+    },
+    "titleNewDeliveryNote": "Nouveau bon de livraison",
+    "deliveryNoteInfo": "La facture est créée en même temps que le bon de livraison, avec le même client, la même date et les mêmes lignes.",
+    "savedWithDeliveryNote": "Facture {number} et bon de livraison {deliveryNote} enregistrés.",
+    "deliveryNoteCreated": "Bon de livraison {number} et facture {invoice} enregistrés."
   },
   "invoiceView": {
     "title": "Facture",
@@ -424,7 +445,24 @@
     "confirmCreditMessage": "L’avoir annule la totalité de la facture {number} : toutes ses lignes et tous ses montants sont repris en négatif, sous le prochain numéro d’avoir, émis aujourd’hui. Pour refacturer, créez ensuite une nouvelle facture.",
     "edit": "Modifier",
     "delete": "Supprimer",
-    "creditedLocked": "Pour modifier ou supprimer cette facture, supprimez d’abord l’avoir qui l’annule."
+    "creditedLocked": "Pour modifier ou supprimer cette facture, supprimez d’abord l’avoir qui l’annule.",
+    "deliveryNote": "Bon de livraison {number}",
+    "openDeliveryNote": "Voir le bon de livraison"
+  },
+  "deliveryNoteView": {
+    "title": "Bon de livraison",
+    "titleNumber": "Bon de livraison {number}",
+    "invoice": "Facture {number}",
+    "openInvoice": "Voir la facture",
+    "invoiceCancelled": "La facture {number} est annulée par un avoir.",
+    "locked": "Pour modifier ou supprimer ce bon de livraison, supprimez d’abord l’avoir qui annule sa facture.",
+    "noPrices": "Bon de livraison non valorisé : il ne porte ni prix, ni TVA, ni total.",
+    "deleteMessage": "Le bon de livraison {number} et la facture {invoice} seront supprimés définitivement.",
+    "deleteNoteLatest": "Le numéro {number} sera réutilisé par le prochain bon de livraison.",
+    "deleteNoteGap": "Le numéro {number} ne sera pas réutilisé et manquera dans la numérotation des bons de livraison, qui doit être continue.",
+    "deleteInvoiceLatest": "Le numéro {number} sera réutilisé par la prochaine facture.",
+    "deleteInvoiceGap": "Le numéro {number} ne sera pas réutilisé et manquera dans la numérotation des factures, qui doit être continue. Pour annuler une facture déjà remise au client, préférez un avoir.",
+    "deleted": "Bon de livraison et facture supprimés."
   },
   "reports": {
     "title": "Déclaration TVA",

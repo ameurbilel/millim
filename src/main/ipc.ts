@@ -15,7 +15,8 @@
 import type Database from 'better-sqlite3'
 import { writeFile } from 'node:fs/promises'
 import { z, ZodError } from 'zod'
-import { invoiceListFilterSchema, type InvoiceDocument } from '../shared/documents'
+import { renderDeliveryNoteHtml } from '../shared/delivery-note-html'
+import { deliveryNoteListFilterSchema, invoiceListFilterSchema, type InvoiceDocument } from '../shared/documents'
 import { renderInvoiceHtml } from '../shared/invoice-html'
 import type {
   Channel,
@@ -35,6 +36,7 @@ import {
   updateClient
 } from './repositories/client'
 import { getCompany, saveCompany } from './repositories/company'
+import { getDeliveryNote, listDeliveryNotes, requireDeliveryNote } from './repositories/delivery-note'
 import { getInvoice, listInvoices, requireInvoice } from './repositories/invoice'
 import {
   createProduct,
@@ -52,6 +54,7 @@ import {
   saveTaxConfig
 } from './repositories/settings'
 import { backupDatabase } from './services/backup'
+import { createDeliveryNote, deleteDeliveryNote } from './services/delivery-notes'
 import {
   createCreditNote,
   createInvoice,
@@ -113,6 +116,24 @@ function printableHtml(db: Database.Database, documentId: number, copy: boolean)
   }
   const logo = document.company?.logoPath ?? null
   return { document, html: renderInvoiceHtml(document, { copy, logoDataUrl: logo === null ? null : readLogoDataUrl(logo) }) }
+}
+
+/** The printed delivery note and its PDF file name, `BL-2026-0001.pdf`. */
+function printableDeliveryNote(db: Database.Database, noteId: number, copy: boolean): { fileName: string; html: string } {
+  const note = requireDeliveryNote(db, noteId)
+  const logo = note.company.logoPath
+  return {
+    fileName: `${documentNumberForFileName(note.numberText)}.pdf`,
+    html: renderDeliveryNoteHtml(note, { copy, logoDataUrl: logo === null ? null : readLogoDataUrl(logo) })
+  }
+}
+
+/** Ask where to save `html` as a PDF named `defaultPath`; the path written, or `null` when cancelled. */
+async function exportPdf(env: MainEnv, defaultPath: string, html: string): Promise<string | null> {
+  const file = await env.saveDialog({ title: 'PDF', defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+  if (file === null) return null
+  await writeFile(file, await env.printPdf(html))
+  return file
 }
 
 export function createHandlers(): Handlers {
@@ -198,16 +219,34 @@ export function createHandlers(): Handlers {
     },
     'invoices:exportPdf': {
       input: printInput,
-      handle: async (input, env) => {
+      handle: (input, env) => {
         const { document, html } = printableHtml(env.db(), input.id, input.copy)
-        const file = await env.saveDialog({
-          title: 'PDF',
-          defaultPath: pdfFileName(document),
-          filters: [{ name: 'PDF', extensions: ['pdf'] }]
-        })
-        if (file === null) return null
-        await writeFile(file, await env.printPdf(html))
-        return file
+        return exportPdf(env, pdfFileName(document), html)
+      }
+    },
+
+    'deliveryNotes:list': {
+      input: deliveryNoteListFilterSchema,
+      handle: (input, env) => listDeliveryNotes(env.db(), input)
+    },
+    'deliveryNotes:get': { input: idInput, handle: (input, env) => getDeliveryNote(env.db(), input.id) },
+    'deliveryNotes:create': { input: z.unknown(), handle: (input, env) => createDeliveryNote(env.db(), input) },
+    'deliveryNotes:delete': {
+      input: idInput,
+      handle: (input, env) => {
+        deleteDeliveryNote(env.db(), input.id)
+        return null
+      }
+    },
+    'deliveryNotes:previewHtml': {
+      input: printInput,
+      handle: (input, env) => printableDeliveryNote(env.db(), input.id, input.copy).html
+    },
+    'deliveryNotes:exportPdf': {
+      input: printInput,
+      handle: (input, env) => {
+        const { fileName, html } = printableDeliveryNote(env.db(), input.id, input.copy)
+        return exportPdf(env, fileName, html)
       }
     },
 

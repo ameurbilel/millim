@@ -6,6 +6,11 @@
  * last one handed out). A credit note cancels an invoice; a payment date is recorded.
  * Each runs in one transaction, so a refused or failed save writes nothing and
  * consumes no number (`takeNextNumber` rolls back with it).
+ *
+ * Every invoice (never a credit note) has exactly one delivery note, numbered in its
+ * own series in the invoice's year (CTVA art. 18 § III-3, migrations/006): created with
+ * the invoice, or on the next save of an invoice saved before delivery notes existed,
+ * and deleted with it.
  */
 
 import type Database from 'better-sqlite3'
@@ -14,10 +19,11 @@ import { isCalendarDate } from '../../shared/dates'
 import { invoiceInputSchema, type InvoiceDocument, type InvoiceFields } from '../../shared/documents'
 import { negateDocumentTotals, type DocumentTotals } from '../../shared/invoice-calc'
 import { checkMandatoryMentions } from '../../shared/mandatory-mentions'
-import { formatDocumentNumber, type DocumentKind } from '../../shared/numbering'
+import { formatDocumentNumber, type DocumentKind, type SequenceKind } from '../../shared/numbering'
 import type { Client } from '../../shared/schemas'
 import { AppError, MissingMentionsError } from '../errors'
 import { getCompany } from '../repositories/company'
+import { insertDeliveryNote, readDeliveryNoteOfInvoice } from '../repositories/delivery-note'
 import {
   clientSnapshot,
   companySnapshot,
@@ -59,8 +65,12 @@ const UPDATE_ISSUED = `
 const SELECT_CREDIT_NOTE_OF =
   "SELECT number_text FROM invoice WHERE original_invoice_id = @id AND kind = 'credit_note'"
 
-const SELECT_HIGHEST_NUMBER =
-  "SELECT MAX(number) AS highest FROM invoice WHERE kind = @kind AND year = @year AND status = 'issued'"
+const SELECT_HIGHEST_NUMBER: Record<SequenceKind, string> = {
+  invoice: "SELECT MAX(number) AS highest FROM invoice WHERE kind = 'invoice' AND year = @year AND status = 'issued'",
+  credit_note:
+    "SELECT MAX(number) AS highest FROM invoice WHERE kind = 'credit_note' AND year = @year AND status = 'issued'",
+  delivery_note: 'SELECT MAX(number) AS highest FROM delivery_note WHERE year = @year'
+}
 
 // Only the last number handed out is given back; any other deleted number stays a gap.
 const RELEASE_NUMBER = `
@@ -151,6 +161,27 @@ function numberRow(db: Database.Database, id: number, kind: DocumentKind, data: 
   })
 }
 
+/** Give the deleted number of `kind` back when it was the last one handed out; else leave a gap. */
+function releaseNumber(db: Database.Database, kind: SequenceKind, year: number, number: number): void {
+  const { highest } = db.prepare(SELECT_HIGHEST_NUMBER[kind]).get({ year }) as { highest: number | null }
+  db.prepare(RELEASE_NUMBER).run({ kind, year, number, highest: highest ?? 0 })
+}
+
+/**
+ * Give numbered invoice `invoiceId` its delivery note, numbered in `year` (the invoice's
+ * year), unless it has one. Runs inside the caller's transaction.
+ */
+function ensureDeliveryNote(db: Database.Database, invoiceId: number, year: number): void {
+  if (readDeliveryNoteOfInvoice(db, invoiceId) !== null) return
+  const number = takeNextNumber(db, 'delivery_note', year)
+  insertDeliveryNote(db, {
+    invoiceId,
+    year,
+    number,
+    numberText: formatDocumentNumber('delivery_note', year, number, getNumberFormat(db))
+  })
+}
+
 function creditNoteOf(db: Database.Database, id: number): string | null | undefined {
   const row = db.prepare(SELECT_CREDIT_NOTE_OF).get({ id }) as { number_text: string | null } | undefined
   return row === undefined ? undefined : row.number_text
@@ -159,7 +190,8 @@ function creditNoteOf(db: Database.Database, id: number): string | null | undefi
 /**
  * Save a new invoice dated `date` (the user's choice): check every Article 18 mention,
  * compute the totals with the live tax config, take the next number of that date's
- * year and copy the company and client into the snapshots.
+ * year and copy the company and client into the snapshots. Its delivery note takes the
+ * next delivery-note number of the same year.
  *
  * Throws `ZodError`, `MissingMentionsError` listing every missing mention (nothing is
  * written and no number is consumed), or `AppError` NO_COMPANY / NOT_FOUND.
@@ -169,6 +201,7 @@ export function createInvoice(db: Database.Database, input: unknown): InvoiceDoc
   const id = db.transaction(() => {
     const newId = insertDraftRow(db, 'invoice', null)
     numberRow(db, newId, 'invoice', data)
+    ensureDeliveryNote(db, newId, Number(data.date.slice(0, 4)))
     return newId
   })()
   return requireInvoice(db, id)
@@ -178,7 +211,8 @@ export function createInvoice(db: Database.Database, input: unknown): InvoiceDoc
  * Replace the content of invoice `id`, paid or not: same checks and computation as
  * `createInvoice`, fresh company and client snapshots, same number and payment date.
  * The date may change within the year of the number. An unnumbered draft left by an
- * older version is numbered like a new invoice.
+ * older version is numbered like a new invoice. An invoice saved before delivery notes
+ * existed gets its delivery note now.
  *
  * Throws like `createInvoice`, `ZodError` on `date` for a date outside the number's
  * year, and `AppError` CONFLICT for a credit note (it mirrors its invoice) or for an
@@ -194,6 +228,7 @@ export function updateInvoice(db: Database.Database, id: number, input: unknown)
     }
     if (row.status === 'draft') {
       numberRow(db, id, row.kind, data)
+      if (row.kind === 'invoice') ensureDeliveryNote(db, id, Number(data.date.slice(0, 4)))
       return
     }
     if (Number(data.date.slice(0, 4)) !== row.year) {
@@ -216,6 +251,7 @@ export function updateInvoice(db: Database.Database, id: number, input: unknown)
     const content = checkedContent(db, data, row.number_text ?? '')
     writeContent(db, id, content.lines, content.groups)
     db.prepare(UPDATE_ISSUED).run({ id, ...storedFields(content, data) })
+    if (row.year !== null) ensureDeliveryNote(db, id, row.year)
   })()
   return requireInvoice(db, id)
 }
@@ -224,8 +260,9 @@ export function updateInvoice(db: Database.Database, id: number, input: unknown)
  * Delete invoice or credit note `id` with its lines. When its number is the last one
  * handed out for its kind and year, the sequence steps back to the highest number still
  * in use, so the next document reuses it; deleting any other numbered document leaves
- * a gap (the human's decision, PROGRESS.md 2.6). Deleting a credit note restores the
- * invoice it cancelled.
+ * a gap (the human's decision, PROGRESS.md 2.6). The delivery note of an invoice is
+ * deleted with it, its number given back by the same rule in its own series. Deleting
+ * a credit note restores the invoice it cancelled.
  *
  * Throws `AppError` NOT_FOUND, or CONFLICT for an invoice a credit note cancels.
  */
@@ -242,12 +279,14 @@ export function deleteInvoice(db: Database.Database, id: number): void {
         )
       }
     }
+    const note = readDeliveryNoteOfInvoice(db, id)
+    if (note !== null) {
+      db.prepare('DELETE FROM delivery_note WHERE id = @id').run({ id: note.id })
+      releaseNumber(db, 'delivery_note', note.year, note.number)
+    }
     db.prepare('DELETE FROM invoice WHERE id = @id').run({ id })
     if (row.status === 'issued' && row.year !== null && row.number !== null) {
-      const { highest } = db.prepare(SELECT_HIGHEST_NUMBER).get({ kind: row.kind, year: row.year }) as {
-        highest: number | null
-      }
-      db.prepare(RELEASE_NUMBER).run({ kind: row.kind, year: row.year, number: row.number, highest: highest ?? 0 })
+      releaseNumber(db, row.kind, row.year, row.number)
     }
   })()
 }

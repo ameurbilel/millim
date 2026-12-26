@@ -7,6 +7,8 @@ import { I18nProvider } from './i18n'
 import { Layout } from './Layout'
 import { RouterProvider, useRouter } from './router'
 import { ClientsScreen } from './screens/ClientsScreen'
+import { DeliveryNoteScreen } from './screens/DeliveryNoteScreen'
+import { DeliveryNotesScreen } from './screens/DeliveryNotesScreen'
 import { FirstRunScreen } from './screens/FirstRunScreen'
 import { InvoiceEditorScreen } from './screens/InvoiceEditorScreen'
 import { InvoiceScreen } from './screens/InvoiceScreen'
@@ -25,6 +27,12 @@ function Screen(): JSX.Element {
       return <InvoiceEditorScreen />
     case 'invoice':
       return <InvoiceScreen key={route.id} id={route.id} />
+    case 'deliveryNotes':
+      return <DeliveryNotesScreen />
+    case 'newDeliveryNote':
+      return <InvoiceEditorScreen mode="deliveryNote" />
+    case 'deliveryNote':
+      return <DeliveryNoteScreen key={route.id} id={route.id} />
     case 'clients':
       return <ClientsScreen />
     case 'products':

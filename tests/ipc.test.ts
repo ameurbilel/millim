@@ -77,6 +77,34 @@ describe('IPC dispatch (task 3.1)', () => {
     }
   })
 
+  it('creates a delivery note with its invoice and offers BL-2026-0001.pdf on export', async () => {
+    await dispatch(handlers, 'company:save', { legalName: 'A', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'real' }, env)
+    const client = await dispatch(handlers, 'clients:create', { type: 'individual', name: 'B', address: 'Sfax' }, env)
+    if (!client.ok) throw new Error(client.error.message)
+    const line = { description: 'Chaise', quantityThousandths: 1000, unitPriceMillimes: 1000, discountBp: 0, vatRateBp: 1900 }
+    const created = await dispatch(
+      handlers,
+      'deliveryNotes:create',
+      { clientId: client.data.id, date: '2026-12-20', paymentMethod: null, lines: [line] },
+      env
+    )
+    if (!created.ok) throw new Error(created.error.message)
+    expect(created.data.numberText).toBe('BL-2026/0001')
+
+    let defaultPath = ''
+    env.saveDialog = async (options) => {
+      defaultPath = options.defaultPath
+      return null
+    }
+    expect(await dispatch(handlers, 'deliveryNotes:exportPdf', { id: created.data.id, copy: false }, env)).toEqual({
+      ok: true,
+      data: null
+    })
+    expect(defaultPath).toBe('BL-2026-0001.pdf')
+    expect(await dispatch(handlers, 'deliveryNotes:delete', { id: created.data.id }, env)).toEqual({ ok: true, data: null })
+    expect(await dispatch(handlers, 'invoices:get', { id: created.data.invoiceId }, env)).toEqual({ ok: true, data: null })
+  })
+
   it('returns null when a save dialog is cancelled', async () => {
     expect(await dispatch(handlers, 'backup:create', undefined, env)).toEqual({ ok: true, data: null })
   })

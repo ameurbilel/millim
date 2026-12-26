@@ -56,7 +56,7 @@ function invoiceInput(over: Partial<InvoiceInput> = {}): InvoiceInput {
 }
 
 function sequenceRows(): unknown[] {
-  return db.prepare('SELECT kind, year, last_number FROM sequence').all()
+  return db.prepare('SELECT kind, year, last_number FROM sequence ORDER BY kind, year').all()
 }
 
 beforeEach(() => {
@@ -210,7 +210,10 @@ describe('updateInvoice (task 2.6)', () => {
     expect(updated.amounts.totalTtc).toBe(72450 + 5072)
     expect(updated.vatGroups).toEqual([{ rateBp: 700, baseHt: 72450, vat: 5072 }])
     expect(updated.client?.name).toBe('Société Beta')
-    expect(sequenceRows()).toEqual([{ kind: 'invoice', year: 2026, last_number: 1 }])
+    expect(sequenceRows()).toEqual([
+      { kind: 'delivery_note', year: 2026, last_number: 1 },
+      { kind: 'invoice', year: 2026, last_number: 1 }
+    ])
   })
 
   it('takes the renamed client only when the invoice is updated', () => {
@@ -258,7 +261,10 @@ describe('updateInvoice (task 2.6)', () => {
       expect((error as ZodError).issues[0]?.message).toContain('the date must stay in 2026')
     }
     expect(getInvoice(db, invoice.id)).toEqual(invoice)
-    expect(sequenceRows()).toEqual([{ kind: 'invoice', year: 2026, last_number: 1 }])
+    expect(sequenceRows()).toEqual([
+      { kind: 'delivery_note', year: 2026, last_number: 1 },
+      { kind: 'invoice', year: 2026, last_number: 1 }
+    ])
   })
 
   it.each(['1999-12-31', '0206-03-01'])('refuses date %s outside the numbering years, on the date field', (date) => {

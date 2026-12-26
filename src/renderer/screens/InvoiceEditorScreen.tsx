@@ -68,8 +68,13 @@ type Props = {
   document?: InvoiceDocument
   /** Called with the saved document, so the parent can show it; a new invoice opens its own route otherwise. */
   onSaved?(document: InvoiceDocument): void
-  /** Leaves the editor without saving; the invoice list when absent. */
+  /** Leaves the editor without saving; the list of the mode when absent. */
   onCancel?(): void
+  /**
+   * `deliveryNote`: a new delivery note, saved with `deliveryNotes:create`, which
+   * creates its invoice from the same fields; the note opens once saved.
+   */
+  mode?: 'invoice' | 'deliveryNote'
 }
 
 /**
@@ -77,7 +82,7 @@ type Props = {
  * every mandatory mention and numbers a new invoice at once. Totals come only from
  * `calcDocument`.
  */
-export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX.Element {
+export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoice' }: Props): JSX.Element {
   const { t } = useI18n()
   const { navigate } = useRouter()
   const { notify } = useToast()
@@ -194,8 +199,19 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
     setErrors({})
     setBusy(true)
     try {
+      if (mode === 'deliveryNote') {
+        const note = await call('deliveryNotes:create', data)
+        notify(t('editor.deliveryNoteCreated', { number: note.numberText, invoice: note.invoiceNumberText }))
+        navigate({ name: 'deliveryNote', id: note.id })
+        return
+      }
       const saved = id === null ? await call('invoices:create', data) : await call('invoices:update', { id, data })
-      notify(t(id === null ? 'editor.created' : 'editor.updated', { number: saved.numberText ?? '' }))
+      const number = saved.numberText ?? ''
+      if (saved.deliveryNoteNumberText !== null) {
+        notify(t('editor.savedWithDeliveryNote', { number, deliveryNote: saved.deliveryNoteNumberText }))
+      } else {
+        notify(t(id === null ? 'editor.created' : 'editor.updated', { number }))
+      }
       if (onSaved !== undefined) onSaved(saved)
       else navigate({ name: 'invoice', id: saved.id })
     } catch (failure) {
@@ -206,8 +222,9 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
     }
   }
 
-  const leave = (): void => (onCancel !== undefined ? onCancel() : navigate({ name: 'invoices' }))
-  let title = t('editor.titleNew')
+  const leave = (): void =>
+    onCancel !== undefined ? onCancel() : navigate({ name: mode === 'deliveryNote' ? 'deliveryNotes' : 'invoices' })
+  let title = t(mode === 'deliveryNote' ? 'editor.titleNewDeliveryNote' : 'editor.titleNew')
   if (document?.status === 'draft') title = t('editor.titleDraft')
   else if (document !== undefined) title = t('editor.titleEdit', { number: document.numberText ?? '' })
 
@@ -221,6 +238,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
   return (
     <div className={ui.stack}>
       <PageHeader title={title} actions={<Button onClick={leave}>{t('common.back')}</Button>} />
+      {mode === 'deliveryNote' && <Banner tone="info">{t('editor.deliveryNoteInfo')}</Banner>}
 
       {error !== null ? (
         <ErrorBanner error={error} />

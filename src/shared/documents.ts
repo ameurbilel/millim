@@ -171,9 +171,66 @@ export type InvoiceDocument = {
   /** On an invoice: the credit note that cancels it, if any. */
   creditNoteId: number | null
   creditNoteNumberText: string | null
+  /** On an invoice: its delivery note, created with it (`delivery_note`). */
+  deliveryNoteId: number | null
+  deliveryNoteNumberText: string | null
   paidAt: string | null
   createdAt: string
 }
+
+/** One line of a delivery note: what and how much, never a price (CTVA art. 18 § III-3). */
+export type DeliveryNoteLine = {
+  position: number
+  description: string
+  quantityThousandths: number
+}
+
+/**
+ * A delivery note (bon de livraison) with everything needed to show or print it. It is
+ * created with its invoice and mirrors it: same client, date and lines (designation and
+ * quantity only), read from the invoice, so the two never drift apart. Its own number
+ * comes from the `delivery_note` series.
+ */
+export type DeliveryNote = {
+  id: number
+  invoiceId: number
+  year: number
+  number: number
+  /** e.g. `BL-2026/0001`. */
+  numberText: string
+  /** The invoice's date. */
+  date: string
+  company: CompanySnapshot
+  client: ClientSnapshot
+  lines: DeliveryNoteLine[]
+  invoiceNumberText: string
+  /** The invoice is cancelled by a credit note. */
+  invoiceCancelled: boolean
+  /** Same meaning as `InvoiceDocument.isLatestNumber`, in the delivery-note series. */
+  isLatestNumber: boolean
+  createdAt: string
+}
+
+/** One row of the delivery-note list. */
+export type DeliveryNoteSummary = {
+  id: number
+  invoiceId: number
+  numberText: string
+  date: string
+  clientName: string
+  invoiceNumberText: string
+  invoiceCancelled: boolean
+}
+
+/** Filters of the delivery-note list. Absent means "any". */
+export const deliveryNoteListFilterSchema = z.object({
+  /** The year of the number. */
+  year: z.number().int().min(MIN_YEAR).max(MAX_YEAR).optional(),
+  /** Matches the delivery-note number, the invoice number or the client name. */
+  search: z.string().trim().max(100).optional()
+})
+
+export type DeliveryNoteListFilter = z.input<typeof deliveryNoteListFilterSchema>
 
 /** One row of the invoice list. */
 export type InvoiceSummary = {

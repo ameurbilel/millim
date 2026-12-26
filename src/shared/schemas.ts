@@ -333,6 +333,8 @@ export const numberFormatSchema = z
   .object({
     invoicePrefix: prefixSchema,
     creditNotePrefix: prefixSchema,
+    /** Absent from formats saved before delivery notes existed: the default applies. */
+    deliveryNotePrefix: prefixSchema.default('BL-'),
     digits: z
       .number({ message: 'digits must be a number' })
       .refine((value) => Number.isInteger(value) && value >= 1 && value <= 8, {
@@ -343,6 +345,14 @@ export const numberFormatSchema = z
     path: ['creditNotePrefix'],
     message: 'invoices and credit notes need different prefixes so their numbers cannot be confused'
   })
+  .refine(
+    (format) =>
+      format.deliveryNotePrefix !== format.invoicePrefix && format.deliveryNotePrefix !== format.creditNotePrefix,
+    {
+      path: ['deliveryNotePrefix'],
+      message: 'delivery notes need a prefix of their own so their numbers cannot be confused with invoices'
+    }
+  )
 
 export const LANGUAGES = ['fr', 'ar'] as const
 export type Language = (typeof LANGUAGES)[number]

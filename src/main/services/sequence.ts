@@ -16,7 +16,7 @@ import {
   assertDocumentKind,
   assertDocumentNumber,
   assertDocumentYear,
-  type DocumentKind
+  type SequenceKind
 } from '../../shared/numbering'
 
 type SequenceRow = {
@@ -42,7 +42,7 @@ const TAKE_NEXT_NUMBER = `
  * `last_number + 1`, or 1 when the (kind, year) pair has no row yet. Throws RangeError
  * for an unknown kind or a year outside 2000-9999.
  */
-export function peekNextNumber(db: Database.Database, kind: DocumentKind, year: number): number {
+export function peekNextNumber(db: Database.Database, kind: SequenceKind, year: number): number {
   assertDocumentKind(kind)
   assertDocumentYear(year)
   const row = db.prepare(SELECT_LAST_NUMBER).get({ kind, year }) as SequenceRow | undefined
@@ -57,7 +57,7 @@ export function peekNextNumber(db: Database.Database, kind: DocumentKind, year: 
  * in one, so the increment always belongs to a unit of work that can roll back. Throws
  * RangeError for an unknown kind or a year outside 2000-9999.
  */
-export function takeNextNumber(db: Database.Database, kind: DocumentKind, year: number): number {
+export function takeNextNumber(db: Database.Database, kind: SequenceKind, year: number): number {
   assertDocumentKind(kind)
   assertDocumentYear(year)
   if (!db.inTransaction) throw new Error('takeNextNumber must run inside a transaction')

@@ -75,6 +75,16 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] An invoice cancelled by a credit note shows neither Modifier nor Supprimer until the credit
       note is deleted.
 
+## 4b. Bons de livraison
+
+- [ ] Saving a new invoice also creates its delivery note `BL-<year>/0001`; the invoice view links to it.
+- [ ] "Bons de livraison" → "Nouveau bon de livraison" → save: the note and its invoice are both created.
+- [ ] The delivery note shows the date, the supplier and client names and addresses, and each
+      designation with its quantity — no price, VAT or total; its PDF ends with "Reçu conforme".
+- [ ] Modifier on the delivery note edits its invoice; the note follows (same BL number).
+- [ ] Supprimer on the delivery note says the invoice is deleted too; both disappear.
+- [ ] Settings → Numérotation: the delivery-note prefix changes the next BL number.
+
 ## 5. PDF
 
 - [ ] Preview shows every mandatory mention: dates, number, client name/address/matricule,

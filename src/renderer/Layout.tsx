@@ -8,17 +8,21 @@ import styles from './Layout.module.css'
 
 const NAV: { route: Route['name']; key: string }[] = [
   { route: 'invoices', key: 'nav.invoices' },
+  { route: 'deliveryNotes', key: 'nav.deliveryNotes' },
   { route: 'clients', key: 'nav.clients' },
   { route: 'products', key: 'nav.products' },
   { route: 'reports', key: 'nav.reports' },
   { route: 'settings', key: 'nav.settings' }
 ]
 
-/** Invoice screens belong to the "Invoices" entry of the sidebar. */
+/** Invoice screens belong to the "Invoices" entry of the sidebar, delivery-note screens to theirs. */
 const SECTION: Record<Route['name'], Route['name']> = {
   invoices: 'invoices',
   invoice: 'invoices',
   newInvoice: 'invoices',
+  deliveryNotes: 'deliveryNotes',
+  deliveryNote: 'deliveryNotes',
+  newDeliveryNote: 'deliveryNotes',
   clients: 'clients',
   products: 'products',
   reports: 'reports',

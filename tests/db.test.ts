@@ -12,7 +12,7 @@ import {
 } from '../src/main/db'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
-const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql', '005_single_invoice_date.sql']
+const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql', '005_single_invoice_date.sql', '006_delivery_notes.sql']
 const TABLES = [
   'company',
   'client',
@@ -20,6 +20,7 @@ const TABLES = [
   'invoice',
   'invoice_line',
   'invoice_vat_group',
+  'delivery_note',
   'sequence',
   'setting'
 ] as const
@@ -174,7 +175,7 @@ describe('openDatabase', () => {
   it('records every migration once, the last one being CURRENT_SCHEMA_VERSION', () => {
     const records = appliedMigrations(open())
     expect(records.map((record) => record.filename)).toEqual(MIGRATION_FILES)
-    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4, 5])
+    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4, 5, 6])
     expect(CURRENT_SCHEMA_VERSION).toBe(records.at(-1)?.id)
   })
 })

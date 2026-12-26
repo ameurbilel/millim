@@ -22,6 +22,7 @@ import { createCreditNote, createInvoice } from '../src/main/services/invoices'
 import { vatSummary } from '../src/main/services/reports'
 import { DEFAULT_NUMBER_FORMAT } from '../src/shared/numbering'
 import { basisPointsToPercent, millimesToCsvAmount, vatSummaryToCsv } from '../src/shared/reports'
+import { numberFormatSchema } from '../src/shared/schemas'
 import { defaultTaxConfig } from '../src/shared/tax-rules'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
@@ -89,6 +90,19 @@ describe('settings repository', () => {
     expect(() => saveNumberFormat(db, { invoicePrefix: '', creditNotePrefix: 'AV-', digits: 9 })).toThrow(ZodError)
     expect(saveLanguage(db, 'ar')).toBe('ar')
     expect(() => saveLanguage(db, 'en')).toThrow(ZodError)
+  })
+
+  it('defaults the delivery-note prefix of an older format and refuses one shared with invoices', () => {
+    expect(numberFormatSchema.parse({ invoicePrefix: '', creditNotePrefix: 'AV-', digits: 4 }).deliveryNotePrefix).toBe(
+      'BL-'
+    )
+    const refused = numberFormatSchema.safeParse({
+      invoicePrefix: 'F-',
+      creditNotePrefix: 'AV-',
+      deliveryNotePrefix: 'F-',
+      digits: 4
+    })
+    expect(refused.error?.issues.map((issue) => issue.path)).toEqual([['deliveryNotePrefix']])
   })
 })
 

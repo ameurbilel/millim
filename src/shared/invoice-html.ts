@@ -9,7 +9,7 @@
 
 import { numberToFrenchWords } from './amount-words'
 import { formatDateFr } from './dates'
-import type { DocumentLine, InvoiceDocument, PaymentMethod } from './documents'
+import type { ClientSnapshot, CompanySnapshot, DocumentLine, InvoiceDocument, PaymentMethod } from './documents'
 import { formatMillimes } from './money'
 import { basisPointsToPercent } from './reports'
 
@@ -38,12 +38,12 @@ export function escapeHtml(value: string): string {
 }
 
 /** Escaped, with the line breaks the user typed (addresses, RIB) kept. */
-const multiline = (value: string): string => escapeHtml(value.trim()).replace(/\r?\n/g, '<br>')
+export const multiline = (value: string): string => escapeHtml(value.trim()).replace(/\r?\n/g, '<br>')
 
 const percent = (basisPoints: number): string => `${basisPointsToPercent(basisPoints)}&nbsp;%`
 
 /** Thousandths as a French quantity: 2000 -> `2`, 1500 -> `1,5`, -250 -> `-0,25`. */
-function quantity(thousandths: number): string {
+export function quantity(thousandths: number): string {
   const sign = thousandths < 0 ? '-' : ''
   const abs = Math.abs(thousandths)
   const fraction = String(abs % 1000).padStart(3, '0').replace(/0+$/, '')
@@ -51,7 +51,8 @@ function quantity(thousandths: number): string {
   return fraction === '' ? `${sign}${whole}` : `${sign}${whole},${fraction}`
 }
 
-const STYLE = `
+/** The page style shared by every printed document (invoice, credit note, delivery note). */
+export const STYLE = `
 @page { size: A4; margin: 0 }
 * { box-sizing: border-box }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact }
@@ -68,6 +69,7 @@ h1 { margin: 0 0 2mm; font-size: 16pt; letter-spacing: 0.5pt }
 .dates { margin: 0; display: grid; grid-template-columns: auto auto; justify-content: end; column-gap: 3mm }
 .dates dt { color: #333 }
 .dates dd { margin: 0; font-weight: 700 }
+.delivery { margin: 2mm 0 0 }
 .client { margin-block: 6mm; margin-inline-start: auto; inline-size: 50%; padding: 3mm 4mm; border: 0.8pt solid #000 }
 .client h2, .recap h2 { margin: 0 0 1mm; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 1pt; color: #333 }
 .client-name { font-weight: 700; font-size: 11pt }
@@ -95,8 +97,7 @@ th { font-size: 8.5pt; font-weight: 700; background: #eee; border-block: 0.8pt s
 .watermark span { transform: rotate(-35deg); font-size: 110pt; font-weight: 700; letter-spacing: 8pt; color: #000; opacity: 0.08 }
 `
 
-function supplierBlock(document: InvoiceDocument, logoDataUrl: string | null): string {
-  const company = document.company
+export function supplierBlock(company: CompanySnapshot | null, logoDataUrl: string | null): string {
   const logo = logoDataUrl === null ? '' : `<img class="logo" src="${escapeHtml(logoDataUrl)}" alt="">`
   if (company === null) return `<div class="supplier">${logo}</div>`
   const contact = [
@@ -121,14 +122,17 @@ function documentBlock(document: InvoiceDocument, copy: boolean): string {
       : ''
   // One date is both the invoice date and the operation date (human decision: labelled "Date").
   const dates = document.date === null ? '' : `<dt>Date :</dt><dd>${formatDateFr(document.date)}</dd>`
+  const deliveryNote =
+    document.deliveryNoteNumberText === null
+      ? ''
+      : `\n  <p class="delivery">Bon de livraison N° ${escapeHtml(document.deliveryNoteNumberText)}</p>`
   return `<div class="doc">
   <h1>${title}</h1>${copy ? '\n  <div class="copy-label">DUPLICATA</div>' : ''}${reference}
-  <dl class="dates">${dates}</dl>
+  <dl class="dates">${dates}</dl>${deliveryNote}
 </div>`
 }
 
-function clientBlock(document: InvoiceDocument): string {
-  const client = document.client
+export function clientBlock(client: ClientSnapshot | null): string {
   if (client === null) return ''
   const idLabel = client.type === 'foreign' ? 'Identifiant' : 'Matricule fiscal'
   const taxId = client.taxId === null ? '' : `<div>${idLabel} : <strong>${escapeHtml(client.taxId)}</strong></div>`
@@ -248,10 +252,10 @@ export function renderInvoiceHtml(document: InvoiceDocument, options: InvoiceHtm
 ${options.copy ? '<div class="watermark" aria-hidden="true"><span>DUPLICATA</span></div>\n' : ''}${footer}
 <main class="page">
 <header class="head">
-${supplierBlock(document, options.logoDataUrl)}
+${supplierBlock(document.company, options.logoDataUrl)}
 ${documentBlock(document, options.copy)}
 </header>
-${clientBlock(document)}
+${clientBlock(document.client)}
 ${linesTable(document.lines, showDiscount, !noVat, ht)}
 <div class="summary">
 ${noVat ? '' : vatRecap(document)}

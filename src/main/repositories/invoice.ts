@@ -97,6 +97,7 @@ const SELECT_CREDIT_NOTE =
   "SELECT id, number_text FROM invoice WHERE original_invoice_id = @id AND kind = 'credit_note'"
 const SELECT_NUMBER = 'SELECT number_text, issue_date FROM invoice WHERE id = @id'
 const SELECT_LAST_NUMBER = 'SELECT last_number FROM sequence WHERE kind = @kind AND year = @year'
+const SELECT_DELIVERY_NOTE = 'SELECT id, number_text FROM delivery_note WHERE invoice_id = @id'
 
 const INSERT_DRAFT = `
   INSERT INTO invoice (kind, status, total_ht, total_vat, total_ttc, stamp_duty, withholding,
@@ -164,6 +165,12 @@ export function clientSnapshot(client: Client): ClientSnapshot {
     withholdingAgent: client.withholdingAgent,
     vatRegistered: client.vatRegistered
   }
+}
+
+/** A stored client snapshot, with the `vatRegistered` older snapshots lack read as true. */
+export function parseClientSnapshot(stored: string | null): ClientSnapshot | null {
+  const parsed = JSON.parse(stored ?? 'null') as StoredClientSnapshot | null
+  return parsed === null ? null : { ...parsed, vatRegistered: parsed.vatRegistered ?? true }
 }
 
 function toLine(row: LineRow): DocumentLine {
@@ -320,8 +327,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
   let client: ClientSnapshot | null
   if (row.status === 'issued') {
     company = JSON.parse(row.company_snapshot ?? 'null') as CompanySnapshot
-    const stored = JSON.parse(row.client_snapshot ?? 'null') as StoredClientSnapshot | null
-    client = stored === null ? null : { ...stored, vatRegistered: stored.vatRegistered ?? true }
+    client = parseClientSnapshot(row.client_snapshot)
   } else {
     const live = getCompany(db)
     company = live === null ? null : companySnapshot(live)
@@ -338,6 +344,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
   const creditNote = db.prepare(SELECT_CREDIT_NOTE).get({ id }) as
     | { id: number; number_text: string | null }
     | undefined
+  const deliveryNote = db.prepare(SELECT_DELIVERY_NOTE).get({ id }) as { id: number; number_text: string } | undefined
   const lastNumber =
     row.status === 'issued' && row.year !== null
       ? (db.prepare(SELECT_LAST_NUMBER).get({ kind: row.kind, year: row.year }) as { last_number: number } | undefined)
@@ -374,6 +381,8 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
     isLatestNumber: row.number !== null && row.number === lastNumber,
     creditNoteId: creditNote?.id ?? null,
     creditNoteNumberText: creditNote?.number_text ?? null,
+    deliveryNoteId: deliveryNote?.id ?? null,
+    deliveryNoteNumberText: deliveryNote?.number_text ?? null,
     paidAt: row.paid_at,
     createdAt: row.created_at
   }

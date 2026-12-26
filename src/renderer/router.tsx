@@ -5,6 +5,9 @@ export type Route =
   | { name: 'invoices' }
   | { name: 'invoice'; id: number }
   | { name: 'newInvoice' }
+  | { name: 'deliveryNotes' }
+  | { name: 'deliveryNote'; id: number }
+  | { name: 'newDeliveryNote' }
   | { name: 'clients' }
   | { name: 'products' }
   | { name: 'reports' }

@@ -8,6 +8,9 @@
  */
 
 import type {
+  DeliveryNote,
+  DeliveryNoteListFilter,
+  DeliveryNoteSummary,
   InvoiceDocument,
   InvoiceInput,
   InvoiceListFilter,
@@ -84,6 +87,16 @@ export type IpcContract = {
   /** Saves the PDF where the user picks; the path, or `null` when cancelled. */
   'invoices:exportPdf': { input: { id: number; copy: boolean }; output: string | null }
 
+  'deliveryNotes:list': { input: DeliveryNoteListFilter; output: DeliveryNoteSummary[] }
+  'deliveryNotes:get': { input: IdInput; output: DeliveryNote | null }
+  /** Saves the invoice (same checks as `invoices:create`) and its delivery note; returns the note. */
+  'deliveryNotes:create': { input: InvoiceInput; output: DeliveryNote }
+  /** Deletes the delivery note and its invoice together. */
+  'deliveryNotes:delete': { input: IdInput; output: null }
+  'deliveryNotes:previewHtml': { input: { id: number; copy: boolean }; output: string }
+  /** Saves the PDF where the user picks; the path, or `null` when cancelled. */
+  'deliveryNotes:exportPdf': { input: { id: number; copy: boolean }; output: string | null }
+
   'reports:vatSummary': { input: { year: number }; output: VatSummary }
   /** Saves the CSV where the user picks; the path, or `null` when cancelled. */
   'reports:exportVatCsv': { input: { year: number }; output: string | null }
@@ -127,6 +140,12 @@ export const IPC_CHANNELS = [
   'invoices:setPaid',
   'invoices:previewHtml',
   'invoices:exportPdf',
+  'deliveryNotes:list',
+  'deliveryNotes:get',
+  'deliveryNotes:create',
+  'deliveryNotes:delete',
+  'deliveryNotes:previewHtml',
+  'deliveryNotes:exportPdf',
   'reports:vatSummary',
   'reports:exportVatCsv',
   'backup:create',

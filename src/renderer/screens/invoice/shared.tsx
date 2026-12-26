@@ -1,14 +1,14 @@
-/** Pieces the invoice list, editor, read-only view and VAT report share. */
+/** Pieces the invoice list, editor, read-only view, VAT report and delivery-note screens share. */
 import { useMemo, useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
-import type { InvoiceDocument, InvoiceListFilter, InvoiceSummary } from '@shared/documents'
+import type { ClientSnapshot, CompanySnapshot, InvoiceDocument, InvoiceListFilter, InvoiceSummary } from '@shared/documents'
 import type { VatGroup } from '@shared/invoice-calc'
 import { call } from '../../api'
 import { money, percent, date } from '../../format'
 import { useQuery } from '../../hooks'
 import { useI18n } from '../../i18n'
 import { useRouter } from '../../router'
-import { Badge, ConfirmDialog, useToast } from '../../ui'
+import { Badge, Card, ConfirmDialog, ui, useToast } from '../../ui'
 import styles from './invoice.module.css'
 
 /**
@@ -176,6 +176,109 @@ export function TotalsPanel({
         <dt className={styles.net}>{t('invoices.totals.netToPay')}</dt>
         <dd className={styles.net}>{show(totals?.netToPay ?? 0)}</dd>
       </dl>
+    </div>
+  )
+}
+
+/** The supplier and client cards of a document, as printed on it. */
+export function PartyCards({ company, client }: { company: CompanySnapshot | null; client: ClientSnapshot | null }): JSX.Element {
+  const { t } = useI18n()
+  return (
+    <div className={ui.grid2}>
+      <Card title={t('invoiceView.supplier')}>
+        {company === null ? (
+          <span className={styles.muted}>—</span>
+        ) : (
+          <>
+            <p className={styles.partyName}>
+              <bdi>{company.legalName}</bdi>
+            </p>
+            <dl className={styles.party}>
+              <dt>{t('invoiceView.taxId')}</dt>
+              <dd>
+                <bdi>{company.taxId}</bdi>
+              </dd>
+              <dt>{t('invoiceView.address')}</dt>
+              <dd>
+                <bdi>{company.address}</bdi>
+              </dd>
+              {company.phone !== null && (
+                <>
+                  <dt>{t('invoiceView.phone')}</dt>
+                  <dd>
+                    <bdi>{company.phone}</bdi>
+                  </dd>
+                </>
+              )}
+              {company.email !== null && (
+                <>
+                  <dt>{t('invoiceView.email')}</dt>
+                  <dd>
+                    <bdi>{company.email}</bdi>
+                  </dd>
+                </>
+              )}
+              {company.rib !== null && (
+                <>
+                  <dt>{t('invoiceView.rib')}</dt>
+                  <dd>
+                    <bdi>{company.rib}</bdi>
+                  </dd>
+                </>
+              )}
+              <dt>{t('invoiceView.vatRegime')}</dt>
+              <dd>{t(`vatRegimes.${company.vatRegime}`)}</dd>
+            </dl>
+          </>
+        )}
+      </Card>
+      <Card title={t('invoiceView.client')}>
+        {client === null ? (
+          <span className={styles.muted}>—</span>
+        ) : (
+          <>
+            <p className={styles.partyName}>
+              <bdi>{client.name}</bdi>
+            </p>
+            <dl className={styles.party}>
+              <dt>{t('invoiceView.clientType')}</dt>
+              <dd>{t(`clientTypes.${client.type}`)}</dd>
+              {client.taxId !== null && (
+                <>
+                  <dt>{t('invoiceView.taxId')}</dt>
+                  <dd>
+                    <bdi>{client.taxId}</bdi>
+                  </dd>
+                </>
+              )}
+              <dt>{t('invoiceView.address')}</dt>
+              <dd>
+                <bdi>{client.address}</bdi>
+              </dd>
+              {client.phone !== null && (
+                <>
+                  <dt>{t('invoiceView.phone')}</dt>
+                  <dd>
+                    <bdi>{client.phone}</bdi>
+                  </dd>
+                </>
+              )}
+              {client.email !== null && (
+                <>
+                  <dt>{t('invoiceView.email')}</dt>
+                  <dd>{client.email}</dd>
+                </>
+              )}
+              {client.withholdingAgent && (
+                <>
+                  <dt>{t('invoiceView.withholding')}</dt>
+                  <dd>{t('invoiceView.withholdingAgent')}</dd>
+                </>
+              )}
+            </dl>
+          </>
+        )}
+      </Card>
     </div>
   )
 }

@@ -220,6 +220,7 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
   const { notify } = useToast()
   const [invoicePrefix, setInvoicePrefix] = useState(numbering.invoicePrefix)
   const [creditNotePrefix, setCreditNotePrefix] = useState(numbering.creditNotePrefix)
+  const [deliveryNotePrefix, setDeliveryNotePrefix] = useState(numbering.deliveryNotePrefix)
   const [digits, setDigits] = useState(String(numbering.digits))
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<unknown>(null)
@@ -230,18 +231,21 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
       numberFormatSchema.safeParse({
         invoicePrefix,
         creditNotePrefix,
+        deliveryNotePrefix,
         digits: /^\d+$/.test(digits.trim()) ? Number(digits.trim()) : Number.NaN
       }),
-    [invoicePrefix, creditNotePrefix, digits]
+    [invoicePrefix, creditNotePrefix, deliveryNotePrefix, digits]
   )
 
   const localErrors: Record<string, string> = {}
   if (!check.success) {
     const samePrefix = invoicePrefix.trim() === creditNotePrefix.trim()
+    const deliveryNoteSame = [invoicePrefix.trim(), creditNotePrefix.trim()].includes(deliveryNotePrefix.trim())
     for (const issue of check.error.issues) {
       const key = issue.path.join('.')
       if (key === 'digits') localErrors.digits ??= t('settings.numbering.digitsInvalid')
       else if (key === 'creditNotePrefix' && samePrefix) localErrors.creditNotePrefix ??= t('settings.numbering.prefixSame')
+      else if (key === 'deliveryNotePrefix' && deliveryNoteSame) localErrors.deliveryNotePrefix ??= t('settings.numbering.deliveryNotePrefixSame')
       else localErrors[key] ??= t('settings.numbering.prefixInvalid')
     }
   }
@@ -293,6 +297,9 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
           <Field label={t('settings.numbering.creditNotePrefix')} error={errorOf('creditNotePrefix')}>
             {prefixInput(creditNotePrefix, setCreditNotePrefix)}
           </Field>
+          <Field label={t('settings.numbering.deliveryNotePrefix')} error={errorOf('deliveryNotePrefix')}>
+            {prefixInput(deliveryNotePrefix, setDeliveryNotePrefix)}
+          </Field>
           <Field label={t('settings.numbering.digits')} error={errorOf('digits')} hint={t('settings.numbering.digitsHint')}>
             {(id, invalid) => (
               <TextInput
@@ -322,6 +329,10 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
               <span>
                 {t('settings.numbering.previewCreditNote')}{' '}
                 <code dir="ltr">{formatDocumentNumber('credit_note', year, 1, check.data)}</code>
+              </span>
+              <span>
+                {t('settings.numbering.previewDeliveryNote')}{' '}
+                <code dir="ltr">{formatDocumentNumber('delivery_note', year, 1, check.data)}</code>
               </span>
             </span>
           ) : (

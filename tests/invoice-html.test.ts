@@ -52,6 +52,8 @@ function issuedInvoice(): InvoiceDocument {
     isLatestNumber: true,
     creditNoteId: null,
     creditNoteNumberText: null,
+    deliveryNoteId: null,
+    deliveryNoteNumberText: null,
     paidAt: null,
     createdAt: '2026-12-20T09:00:00.000Z'
   }
@@ -207,6 +209,12 @@ describe('renderInvoiceHtml', () => {
     const document = issuedInvoice()
     document.client = { ...document.client!, type: 'foreign', taxId: 'FR12345678901' }
     expect(text(render(document))).toContain('Identifiant : FR12345678901')
+  })
+
+  it('prints the number of the delivery note under the date when the invoice has one', () => {
+    expect(text(render(issuedInvoice()))).not.toContain('Bon de livraison')
+    const document = { ...issuedInvoice(), deliveryNoteId: 4, deliveryNoteNumberText: 'BL-2026/0001' }
+    expect(text(render(document))).toContain('Date : 20/12/2026 Bon de livraison N° BL-2026/0001')
   })
 
   it('escapes every interpolated text', () => {
