@@ -47,6 +47,8 @@ export type InvoiceRow = {
   total_vat: number
   total_ttc: number
   stamp_duty: number
+  /** 0 or 1 (`migrations/007_invoice_stamp_choice.sql`). */
+  stamp_duty_applied: number
   withholding: number
   net_to_pay: number
   payment_method: PaymentMethod | null
@@ -291,7 +293,12 @@ export function computeContent(db: Database.Database, data: InvoiceFields): Invo
   }
   if (lines.length === 0) return { company, client, lines: [], groups: [], amounts: ZERO_AMOUNTS }
 
-  const totals = calcDocument(lines, { chargesVat, tax, clientIsWithholdingAgent: client?.withholdingAgent ?? false })
+  const totals = calcDocument(lines, {
+    chargesVat,
+    tax,
+    clientIsWithholdingAgent: client?.withholdingAgent ?? false,
+    applyStampDuty: data.applyStampDuty
+  })
   return {
     company,
     client,
@@ -360,6 +367,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
     numberText: row.number_text,
     date: row.issue_date ?? row.operation_date,
     paymentMethod: row.payment_method,
+    applyStampDuty: row.stamp_duty_applied === 1,
     clientId: row.client_id,
     company,
     client,

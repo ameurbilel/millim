@@ -70,6 +70,8 @@ export const invoiceInputSchema = z.object({
   clientId: positiveId.nullable(),
   date: invoiceDate,
   paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
+  /** The "Timbre fiscal" checkbox: adds the stamp duty configured in Settings; absent means yes. */
+  applyStampDuty: z.boolean().default(true),
   lines: z.array(invoiceLineSchema).max(500, { message: 'an invoice holds at most 500 lines' })
 })
 
@@ -146,6 +148,8 @@ export type InvoiceDocument = {
   /** The invoice date, also its operation date; `null` only on an unnumbered draft without one. */
   date: string | null
   paymentMethod: PaymentMethod | null
+  /** The "Timbre fiscal" checkbox as saved (`invoice.stamp_duty_applied`). */
+  applyStampDuty: boolean
   clientId: number | null
   company: CompanySnapshot | null
   client: ClientSnapshot | null

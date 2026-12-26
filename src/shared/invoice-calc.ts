@@ -58,6 +58,8 @@ export type DocumentContext = {
   tax: TaxConfig
   /** True when the client is flagged as a withholding agent (`client.withholding_agent`). */
   clientIsWithholdingAgent: boolean
+  /** The invoice's "Timbre fiscal" checkbox: false leaves the configured stamp duty off. */
+  applyStampDuty: boolean
 }
 
 /**
@@ -180,7 +182,7 @@ export function calcInvoice(lines: InvoiceLineInput[], options: CalcOptions): In
  */
 export function calcDocument(lines: InvoiceLineInput[], context: DocumentContext): DocumentTotals {
   const totals = calcInvoice(lines, { chargesVat: context.chargesVat, vatRatesBp: context.tax.vatRatesBp })
-  const stampDuty = context.tax.stampDutyMillimes ?? 0
+  const stampDuty = context.applyStampDuty ? (context.tax.stampDutyMillimes ?? 0) : 0
   const rule = context.tax.withholding
   const withholding =
     rule !== null && context.clientIsWithholdingAgent && totals.totalTtc >= rule.thresholdMillimes

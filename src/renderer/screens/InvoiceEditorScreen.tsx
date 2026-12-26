@@ -13,6 +13,7 @@ import {
   Banner,
   Button,
   Card,
+  Checkbox,
   ErrorBanner,
   Field,
   MoneyInput,
@@ -105,6 +106,8 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
   const [clientId, setClientId] = useState<number | null>(document?.clientId ?? null)
   const [invoiceDate, setInvoiceDate] = useState(document?.date ?? todayLocal())
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(document?.paymentMethod ?? null)
+  const [applyStampDuty, setApplyStampDuty] = useState(document?.applyStampDuty ?? true)
+  const stampConfigured = settings.tax.stampDutyMillimes !== null
   const [lines, setLines] = useState<LineForm[]>(() =>
     document === undefined || document.lines.length === 0
       ? [blankLine()]
@@ -146,7 +149,8 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
         {
           chargesVat,
           tax: settings.tax,
-          clientIsWithholdingAgent: client?.withholdingAgent ?? false
+          clientIsWithholdingAgent: client?.withholdingAgent ?? false,
+          applyStampDuty
         }
       )
     } catch (failure) {
@@ -156,7 +160,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
     }
     const lineTotals = new Map(inputs.map((item, position) => [item.index, totals.lines[position]?.totalHt ?? 0]))
     return { totals, lineTotals, partial: inputs.length < lines.length }
-  }, [lines, chargesVat, rates, settings.tax, client])
+  }, [lines, chargesVat, rates, settings.tax, client, applyStampDuty])
 
   const updateLine = (key: number, patch: Partial<LineForm>): void =>
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)))
@@ -167,6 +171,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
       clientId,
       date: invoiceDate,
       paymentMethod,
+      applyStampDuty,
       lines: lines.map((line) => ({
         description: line.description,
         quantityThousandths: parseQuantity(line.quantity) ?? Number.NaN,
@@ -302,6 +307,19 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
               <TextInput id={fieldId} type="date" invalid={invalid} value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
             )}
           </Field>
+          <div className={ui.stack}>
+            <Checkbox
+              label={t('editor.stampDuty')}
+              checked={applyStampDuty}
+              disabled={!stampConfigured}
+              onChange={setApplyStampDuty}
+            />
+            <span className={styles.muted}>
+              {stampConfigured
+                ? t('editor.stampDutyHint', { amount: money(settings.tax.stampDutyMillimes ?? 0) })
+                : t('editor.stampDutyOff')}
+            </span>
+          </div>
         </div>
       </Card>
 

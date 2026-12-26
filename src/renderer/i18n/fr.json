@@ -376,6 +376,9 @@
     "notSpecified": "Non précisé",
     "date": "Date",
     "dateHint": "C’est aussi la date de l’opération ; son année est celle du numéro.",
+    "stampDuty": "Timbre fiscal",
+    "stampDutyHint": "{amount} ajouté au net à payer. Décochez pour une facture sans timbre (par exemple à l’exportation).",
+    "stampDutyOff": "Aucun timbre fiscal n’est configuré dans les Paramètres.",
     "lines": "Lignes",
     "columns": {
       "description": "Désignation",

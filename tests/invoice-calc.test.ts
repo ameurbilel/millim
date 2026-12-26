@@ -210,7 +210,14 @@ describe('calcDocument: stamp duty and withholding (steps 5-6)', () => {
     chargesVat: true,
     tax: defaultTaxConfig(),
     clientIsWithholdingAgent: false,
+    applyStampDuty: true,
     ...over,
+  })
+
+  it('leaves the configured stamp duty off when the invoice unticks it, and the net follows', () => {
+    const tax = { ...defaultTaxConfig(), stampDutyMillimes: 1000, withholding: { rateBp: 150, thresholdMillimes: 0 } }
+    const totals = calcDocument(caseOne(), context({ tax, clientIsWithholdingAgent: true, applyStampDuty: false }))
+    expect([totals.stampDuty, totals.withholding, totals.netToPay]).toEqual([0, 7178, 478551 - 7178])
   })
 
   it('adds and withholds nothing while both rules are off (the default config)', () => {
@@ -258,6 +265,7 @@ describe('negateDocumentTotals', () => {
       chargesVat: true,
       tax,
       clientIsWithholdingAgent: true,
+      applyStampDuty: true,
     })
     const credit = negateDocumentTotals(totals)
     expect(credit.netToPay).toBe(-totals.netToPay)

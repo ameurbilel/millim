@@ -181,6 +181,25 @@ describe('createInvoice (task 2.4)', () => {
     updateClient(db, clientId, { ...CLIENT, withholdingAgent: true })
     const issued = createInvoice(db, invoiceInput())
     expect(issued.amounts).toMatchObject({ stampDuty: 1000, withholding: 7178, netToPay: 478551 + 1000 - 7178 })
+    expect(issued.applyStampDuty).toBe(true)
+  })
+
+  it('leaves the stamp duty off an invoice that unticks it, keeps the choice on edit, and its credit note follows', () => {
+    saveTaxConfig(db, { ...defaultTaxConfig(), stampDutyMillimes: 1000 })
+    const noStamp = createInvoice(db, invoiceInput({ applyStampDuty: false }))
+    expect(noStamp.applyStampDuty).toBe(false)
+    expect(noStamp.amounts).toMatchObject({ stampDuty: 0, netToPay: 478551 })
+
+    // An edit that does not touch the checkbox sends the saved value back.
+    const edited = updateInvoice(db, noStamp.id, invoiceInput({ applyStampDuty: noStamp.applyStampDuty }))
+    expect(edited.amounts.stampDuty).toBe(0)
+    const ticked = updateInvoice(db, noStamp.id, invoiceInput({ applyStampDuty: true }))
+    expect(ticked.amounts).toMatchObject({ stampDuty: 1000, netToPay: 479551 })
+
+    const unticked = updateInvoice(db, noStamp.id, invoiceInput({ applyStampDuty: false }))
+    const credit = createCreditNote(db, unticked.id, TODAY)
+    expect(credit.applyStampDuty).toBe(false)
+    expect(credit.amounts).toMatchObject({ stampDuty: 0, netToPay: -478551 })
   })
 
   it('saves a flat-rate invoice with no VAT: TTC = HT, no line rate', () => {

@@ -13,6 +13,7 @@ function issuedInvoice(): InvoiceDocument {
     numberText: '2026/0001',
     date: '2026-12-20',
     paymentMethod: 'transfer',
+    applyStampDuty: true,
     clientId: 3,
     company: {
       legalName: 'Atelier Millim SARL',

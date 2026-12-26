@@ -45,8 +45,8 @@ const ISSUE = `
       issue_date = @date, operation_date = @date, client_id = @clientId,
       company_snapshot = @companySnapshot, client_snapshot = @clientSnapshot,
       total_ht = @totalHt, total_vat = @totalVat, total_ttc = @totalTtc,
-      stamp_duty = @stampDuty, withholding = @withholding, net_to_pay = @netToPay,
-      payment_method = @paymentMethod
+      stamp_duty = @stampDuty, stamp_duty_applied = @stampDutyApplied, withholding = @withholding,
+      net_to_pay = @netToPay, payment_method = @paymentMethod
   WHERE id = @id AND status = 'draft'
 `
 
@@ -57,8 +57,8 @@ const UPDATE_ISSUED = `
   SET issue_date = @date, operation_date = @date, client_id = @clientId,
       company_snapshot = @companySnapshot, client_snapshot = @clientSnapshot,
       total_ht = @totalHt, total_vat = @totalVat, total_ttc = @totalTtc,
-      stamp_duty = @stampDuty, withholding = @withholding, net_to_pay = @netToPay,
-      payment_method = @paymentMethod
+      stamp_duty = @stampDuty, stamp_duty_applied = @stampDutyApplied, withholding = @withholding,
+      net_to_pay = @netToPay, payment_method = @paymentMethod
   WHERE id = @id AND status = 'issued'
 `
 
@@ -138,6 +138,7 @@ function storedFields(content: CheckedContent, data: InvoiceFields): Record<stri
     companySnapshot: JSON.stringify(companySnapshot(content.company)),
     clientSnapshot: JSON.stringify(clientSnapshot(content.client)),
     paymentMethod: data.paymentMethod,
+    stampDutyApplied: data.applyStampDuty ? 1 : 0,
     ...content.amounts
   }
 }
@@ -355,6 +356,8 @@ export function createCreditNote(db: Database.Database, originalId: number, toda
       companySnapshot: JSON.stringify({ ...companySnapshot(company), vatRegime: originalRegime }),
       clientSnapshot: original.client_snapshot,
       paymentMethod: null,
+      // The credit note reverses the invoice's stamp duty, so it records the same choice.
+      stampDutyApplied: original.stamp_duty_applied,
       ...amountsOf(totals)
     })
     return creditId
