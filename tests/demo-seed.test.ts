@@ -5,7 +5,6 @@ import { openDatabase } from '../src/main/db'
 import { saveCompany } from '../src/main/repositories/company'
 import { getInvoice, listInvoices } from '../src/main/repositories/invoice'
 import { seedDemoData } from '../src/main/services/demo-seed'
-import { checkDraft } from '../src/main/services/invoices'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
 
@@ -31,7 +30,7 @@ describe('seedDemoData', () => {
     // Numbers are gapless and follow the issue dates.
     const byDate = [...issued].sort((a, b) => (a.issueDate ?? '').localeCompare(b.issueDate ?? ''))
     expect(byDate.map((row) => row.numberText)).toEqual([
-      '2026/0001', '2026/0002', '2026/0003', '2026/0004', '2026/0005', '2026/0006', '2026/0007', '2026/0008'
+      '2026/0001', '2026/0002', '2026/0003', '2026/0004', '2026/0005', '2026/0006', '2026/0007', '2026/0008', '2026/0009'
     ])
     expect(issued.filter((row) => row.paidAt !== null)).toHaveLength(3)
 
@@ -40,11 +39,10 @@ describe('seedDemoData', () => {
     const original = getInvoice(db, credit?.originalInvoiceId ?? 0)
     expect((original?.amounts.totalTtc ?? 0) + (credit?.totalTtc ?? 0)).toBe(0)
 
-    const drafts = listInvoices(db, { status: 'draft' })
-    expect(drafts).toHaveLength(2)
-    const missing = drafts.map((draft) => checkDraft(db, draft.id, '2026-12-20').map((mention) => mention.code))
-    expect(missing).toContainEqual([])
-    expect(missing).toContainEqual(['LINE_DESCRIPTION'])
+    expect(listInvoices(db)).toHaveLength(10)
+    expect(listInvoices(db, { status: 'draft' })).toEqual([])
+    const today = issued.filter((row) => row.issueDate === '2026-12-20')
+    expect(today.map((row) => row.clientName)).toEqual(['Office Régional du Centre'])
   })
 
   it('spreads documents over two years when today is early January', () => {

@@ -1,5 +1,5 @@
 /**
- * Invoices and credit notes as the app exchanges them: the draft payload the editor
+ * Invoices and credit notes as the app exchanges them: the invoice payload the editor
  * submits (validated with zod on both sides of the IPC boundary), the list filters,
  * and the read models. Pure: no Electron and no database import (RULES.md 22).
  */
@@ -27,12 +27,12 @@ const positiveId = z.number().refine((value) => Number.isSafeInteger(value) && v
 })
 
 /**
- * One line of a draft. The description may still be blank: a draft is work in
- * progress, and `checkMandatoryMentions` refuses to issue it until it is filled. The
- * numbers must already be computable, so under the real regime the repository also
- * requires a configured VAT rate; `null` is the flat-rate case (no VAT).
+ * One line of an invoice. A blank description passes here and is refused by
+ * `checkMandatoryMentions` when the invoice is saved, so every missing mention is
+ * listed at once. When VAT is charged the repository also requires a configured VAT
+ * rate; `null` is the no-VAT case.
  */
-export const draftLineSchema = z.object({
+const invoiceLineSchema = z.object({
   description: z.string().trim(),
   quantityThousandths: z.number().refine((value) => Number.isSafeInteger(value) && value > 0, {
     message: 'quantity must be greater than 0, in thousandths'
@@ -51,19 +51,20 @@ export const draftLineSchema = z.object({
     .nullable()
 })
 
-export type DraftLineInput = z.input<typeof draftLineSchema>
-
-/** What the invoice editor saves. Everything but the lines may still be unknown. */
-export const draftInputSchema = z.object({
+/**
+ * What the invoice editor saves. Client, operation date and lines may be missing here:
+ * `checkMandatoryMentions` refuses such an invoice on save and lists every gap.
+ */
+export const invoiceInputSchema = z.object({
   clientId: positiveId.nullable(),
   operationDate: calendarDate.nullable(),
   dueDate: calendarDate.nullable(),
   paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
-  lines: z.array(draftLineSchema).max(500, { message: 'an invoice holds at most 500 lines' })
+  lines: z.array(invoiceLineSchema).max(500, { message: 'an invoice holds at most 500 lines' })
 })
 
-export type DraftInput = z.input<typeof draftInputSchema>
-export type DraftFields = z.output<typeof draftInputSchema>
+export type InvoiceInput = z.input<typeof invoiceInputSchema>
+export type InvoiceFields = z.output<typeof invoiceInputSchema>
 
 /** Filters of the invoice list (task 7.1). Absent means "any". */
 export const invoiceListFilterSchema = z.object({
@@ -153,6 +154,11 @@ export type InvoiceDocument = {
   originalInvoiceId: number | null
   originalNumberText: string | null
   originalIssueDate: string | null
+  /**
+   * Its number is the last one handed out for its kind and year: deleting it gives the
+   * number back, deleting any other numbered document leaves a gap in the series.
+   */
+  isLatestNumber: boolean
   /** On an invoice: the credit note that cancels it, if any. */
   creditNoteId: number | null
   creditNoteNumberText: string | null

@@ -275,6 +275,11 @@
   "invoices": {
     "title": "Factures",
     "vatNotChargedWarning": "TVA non facturée : le client n’est pas assujetti à la TVA. La loi fiscale tunisienne lie la TVA à l’opération et au fournisseur, pas au statut du client : faites valider ce choix par votre expert-comptable.",
+    "deleteTitle": "Supprimer {number} ?",
+    "deleteLatest": "Le document {number} et toutes ses lignes seront supprimés définitivement. Son numéro sera réutilisé par le prochain document.",
+    "deleteGap": "Le document {number} et toutes ses lignes seront supprimés définitivement. Son numéro ne sera pas réutilisé et manquera dans la numérotation, qui doit être continue. Pour annuler une facture déjà remise au client, préférez un avoir.",
+    "deleteDraft": "Le brouillon et toutes ses lignes seront supprimés définitivement.",
+    "deleted": "Document supprimé.",
     "new": "Nouvelle facture",
     "empty": "Aucune facture ne correspond à ces filtres.",
     "markPaid": "Marquer payée",
@@ -327,6 +332,7 @@
   "editor": {
     "titleNew": "Nouvelle facture",
     "titleDraft": "Brouillon de facture",
+    "titleEdit": "Modifier la facture {number}",
     "details": "Informations",
     "client": "Client",
     "chooseClient": "Choisir un client…",
@@ -353,16 +359,10 @@
     "removeLine": "Supprimer la ligne {line}",
     "addLine": "Ajouter une ligne",
     "partialTotals": "Les lignes incomplètes ne sont pas comptées dans les totaux.",
-    "saveDraft": "Enregistrer le brouillon",
-    "issue": "Émettre",
-    "delete": "Supprimer le brouillon",
-    "saved": "Brouillon enregistré.",
-    "deleted": "Brouillon supprimé.",
-    "issued": "Facture émise sous le numéro {number}.",
-    "confirmIssueTitle": "Émettre la facture ?",
-    "confirmIssueMessage": "L’émission est définitive : le numéro est attribué maintenant, et la facture ne pourra plus jamais être modifiée ni supprimée. Une erreur ne pourra être corrigée que par un avoir qui l’annule.",
-    "confirmDeleteTitle": "Supprimer le brouillon ?",
-    "confirmDeleteMessage": "Le brouillon et toutes ses lignes seront supprimés définitivement.",
+    "save": "Enregistrer",
+    "delete": "Supprimer",
+    "created": "Facture enregistrée sous le numéro {number}.",
+    "updated": "Facture {number} enregistrée.",
     "errors": {
       "client": "Client invalide.",
       "date": "Date invalide.",
@@ -420,7 +420,10 @@
     "createCreditNote": "Créer un avoir",
     "creditNoteCreated": "Avoir {number} créé.",
     "confirmCreditTitle": "Annuler la facture par un avoir ?",
-    "confirmCreditMessage": "L’avoir annule la totalité de la facture {number} : toutes ses lignes et tous ses montants sont repris en négatif, sous le prochain numéro d’avoir. Il est émis aujourd’hui et c’est définitif. Pour refacturer, créez ensuite une nouvelle facture."
+    "confirmCreditMessage": "L’avoir annule la totalité de la facture {number} : toutes ses lignes et tous ses montants sont repris en négatif, sous le prochain numéro d’avoir, émis aujourd’hui. Pour refacturer, créez ensuite une nouvelle facture.",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "creditedLocked": "Pour modifier ou supprimer cette facture, supprimez d’abord l’avoir qui l’annule."
   },
   "reports": {
     "title": "Déclaration TVA",

@@ -4,7 +4,7 @@
  * before the handler runs and turns every outcome into an `IpcResult`, so a wrong
  * payload is rejected in the main process whatever the renderer sends.
  *
- * Payloads a repository validates itself (company, client, product, draft, settings)
+ * Payloads a repository validates itself (company, client, product, invoice, settings)
  * pass through as `unknown` inside a checked envelope: parsing them twice would run
  * their transforms twice.
  *
@@ -35,14 +35,7 @@ import {
   updateClient
 } from './repositories/client'
 import { getCompany, saveCompany } from './repositories/company'
-import {
-  createDraft,
-  deleteDraft,
-  getInvoice,
-  listInvoices,
-  requireInvoice,
-  updateDraft
-} from './repositories/invoice'
+import { getInvoice, listInvoices, requireInvoice } from './repositories/invoice'
 import {
   createProduct,
   deleteProduct,
@@ -60,10 +53,11 @@ import {
 } from './repositories/settings'
 import { backupDatabase } from './services/backup'
 import {
-  checkDraft,
   createCreditNote,
-  issueInvoice,
-  setInvoicePaid
+  createInvoice,
+  deleteInvoice,
+  setInvoicePaid,
+  updateInvoice
 } from './services/invoices'
 import { readLogoDataUrl } from './services/logo'
 import { vatSummary } from './services/reports'
@@ -115,7 +109,7 @@ function pdfFileName(document: InvoiceDocument): string {
 function printableHtml(db: Database.Database, documentId: number, copy: boolean): { document: InvoiceDocument; html: string } {
   const document = requireInvoice(db, documentId)
   if (document.status !== 'issued') {
-    throw new AppError('CONFLICT', 'only an issued document can be printed; issue the draft first')
+    throw new AppError('CONFLICT', 'only a numbered document can be printed; save the invoice first')
   }
   const logo = document.company?.logoPath ?? null
   return { document, html: renderInvoiceHtml(document, { copy, logoDataUrl: logo === null ? null : readLogoDataUrl(logo) }) }
@@ -181,17 +175,18 @@ export function createHandlers(): Handlers {
 
     'invoices:list': { input: invoiceListFilterSchema, handle: (input, env) => listInvoices(env.db(), input) },
     'invoices:get': { input: idInput, handle: (input, env) => getInvoice(env.db(), input.id) },
-    'invoices:createDraft': { input: z.unknown(), handle: (input, env) => createDraft(env.db(), input) },
-    'invoices:updateDraft': { input: withData, handle: (input, env) => updateDraft(env.db(), input.id, input.data) },
-    'invoices:deleteDraft': {
+    'invoices:create': { input: z.unknown(), handle: (input, env) => createInvoice(env.db(), input, env.today()) },
+    'invoices:update': {
+      input: withData,
+      handle: (input, env) => updateInvoice(env.db(), input.id, input.data, env.today())
+    },
+    'invoices:delete': {
       input: idInput,
       handle: (input, env) => {
-        deleteDraft(env.db(), input.id)
+        deleteInvoice(env.db(), input.id)
         return null
       }
     },
-    'invoices:checkDraft': { input: idInput, handle: (input, env) => checkDraft(env.db(), input.id, env.today()) },
-    'invoices:issue': { input: idInput, handle: (input, env) => issueInvoice(env.db(), input.id, env.today()) },
     'invoices:createCreditNote': {
       input: idInput,
       handle: (input, env) => createCreditNote(env.db(), input.id, env.today())

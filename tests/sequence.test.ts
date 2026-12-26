@@ -198,7 +198,7 @@ describe('takeNextNumber', () => {
     expect(peek(db, 'invoice', 2026)).toBe(1)
   })
 
-  it('works when an outer transaction is open, the shape issueInvoice() will use', () => {
+  it('works when an outer transaction is open, the shape createInvoice() uses', () => {
     const taken = inTransaction(() => takeNextNumber(db, 'invoice', 2026))
     expect(taken).toBe(1)
     expect(db.inTransaction).toBe(false)

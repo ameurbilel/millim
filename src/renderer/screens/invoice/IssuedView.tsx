@@ -7,7 +7,7 @@ import { useQuery } from '../../hooks'
 import { useI18n } from '../../i18n'
 import { useRouter } from '../../router'
 import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, ErrorBanner, PageHeader, TextInput, ui, useToast } from '../../ui'
-import { DueDate, KindBadge, StatusBadge, TotalsPanel } from './shared'
+import { DeleteDocumentDialog, DueDate, KindBadge, StatusBadge, TotalsPanel } from './shared'
 import styles from './invoice.module.css'
 
 /** The printable HTML of the document, shown in a sandboxed frame (no script runs). */
@@ -23,7 +23,16 @@ function Preview({ id, copy }: { id: number; copy: boolean }): JSX.Element {
  * An issued invoice or credit note, read-only: it can be marked paid, previewed,
  * exported to PDF, and an invoice can be cancelled by a credit note (task 7.2).
  */
-export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(document: InvoiceDocument): void }): JSX.Element {
+export function IssuedView({
+  doc,
+  onChange,
+  onEdit
+}: {
+  doc: InvoiceDocument
+  onChange(document: InvoiceDocument): void
+  /** Opens the editor on this invoice. */
+  onEdit(): void
+}): JSX.Element {
   const { t } = useI18n()
   const { navigate } = useRouter()
   const { notify } = useToast()
@@ -31,10 +40,13 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
   const [copy, setCopy] = useState(false)
   const [preview, setPreview] = useState(false)
   const [confirmCredit, setConfirmCredit] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const isInvoice = doc.kind === 'invoice'
   const { originalInvoiceId, creditNoteId } = doc
+  // A credit note mirrors its invoice: the invoice it cancels is locked until it is deleted.
+  const credited = isInvoice && creditNoteId !== null
   const vatNotChargedForClient = doc.vatRegime === 'real' && doc.client?.vatRegistered === false
 
   async function run(action: () => Promise<void>): Promise<void> {
@@ -81,6 +93,16 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
         actions={
           <>
             <Button onClick={() => navigate({ name: 'invoices' })}>{t('common.back')}</Button>
+            {!credited && (
+              <Button variant="danger" disabled={busy} onClick={() => setDeleting(true)}>
+                {t('invoiceView.delete')}
+              </Button>
+            )}
+            {isInvoice && !credited && (
+              <Button disabled={busy} onClick={onEdit}>
+                {t('invoiceView.edit')}
+              </Button>
+            )}
             <Button onClick={() => setPreview((value) => !value)}>
               {preview ? t('invoiceView.hidePreview') : t('invoiceView.preview')}
             </Button>
@@ -120,7 +142,9 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
       {creditNoteId !== null && (
         <Banner tone="warning">
           <div className={ui.row}>
-            <span>{t('invoiceView.cancelledBy', { number: doc.creditNoteNumberText ?? '' })}</span>
+            <span>
+              {t('invoiceView.cancelledBy', { number: doc.creditNoteNumberText ?? '' })} {t('invoiceView.creditedLocked')}
+            </span>
             <Button size="small" onClick={() => navigate({ name: 'invoice', id: creditNoteId })}>
               {t('invoiceView.openCreditNote')}
             </Button>
@@ -303,6 +327,16 @@ export function IssuedView({ doc, onChange }: { doc: InvoiceDocument; onChange(d
         </div>
       )}
 
+      {deleting && (
+        <DeleteDocumentDialog
+          doc={doc}
+          onCancel={() => setDeleting(false)}
+          onFailed={(failure) => {
+            setDeleting(false)
+            setError(failure)
+          }}
+        />
+      )}
       {confirmCredit && (
         <ConfirmDialog
           title={t('invoiceView.confirmCreditTitle')}

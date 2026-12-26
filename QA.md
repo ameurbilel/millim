@@ -15,8 +15,8 @@ The database lives in `%APPDATA%\Millim\millim.db`. Settings → Backup shows th
 | Demo, Linux (Fedora) | `npm run dist:linux:demo` | `dist/demo/Millim-Demo-<version>-linux-x86_64.AppImage` and `…-linux-x64.tar.gz` | `~/.config/Millim Demo` |
 
 The demo edition fills an empty database with a fictitious company, five clients, six
-products, eight issued invoices (three paid, one cancelled by a credit note) and two drafts
-(one ready to issue, one missing a description) on its first launch, and shows a
+products, nine invoices (three paid, one cancelled by a credit note, one dated today) on its
+first launch, and shows a
 "Version de démonstration" badge. Both editions can be installed side by side; they never
 share data. To start the demo again from scratch, quit it and delete its data folder.
 
@@ -27,10 +27,10 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 ## 0. Demo edition (Windows and Fedora)
 
 - [ ] First launch opens straight on the invoice list with the demo badge; no welcome screen.
-- [ ] The list shows 8 invoices numbered `<year>/0001` to `/0008` in date order, the credit note
-      `AV-<year>/0001`, and two drafts.
-- [ ] Issuing the ready draft gives the next number; the other draft is refused with
-      "la désignation est obligatoire".
+- [ ] The list shows 9 invoices numbered `<year>/0001` to `/0009` in date order and the credit
+      note `AV-<year>/0001`; no draft.
+- [ ] A new invoice saved with a blank description is refused with "la désignation est
+      obligatoire"; once fixed it is saved as `<year>/0010`.
 - [ ] Quit and relaunch: your changes are still there (the demo data is not re-created).
 - [ ] Sections 4 to 8 below can be run on the demo data as well.
 
@@ -59,17 +59,21 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] Search finds clients by name and by matricule.
 - [ ] Create a product at 150,000 TND HT, VAT 19 %; the rate list shows only configured rates.
 
-## 4. Invoice: draft → issue
+## 4. Invoice: save, edit, delete
 
 - [ ] New invoice: pick the client, add the lines of test case 1 (docs/PLAN.md):
       2 × 150,000 @ 19 %, 1 × 80,500 −10 % @ 7 %, 3 × 12,333 @ 19 %.
 - [ ] Totals show: VAT 19 % base 336,999 VAT 64,030; VAT 7 % base 72,450 VAT 5,072;
       total HT 409,449; total VAT 69,102; total TTC 478,551.
-- [ ] Save the draft, quit the app, reopen it: the draft is intact.
-- [ ] Clear a line description and press Issue: the missing mention is listed, nothing is issued.
-- [ ] Fix it and issue: the confirmation says it is final; after confirming the invoice is read-only
-      and numbered `2026/0001` (current year).
-- [ ] Editing the client's address afterwards does not change the issued invoice.
+- [ ] Clear a line description and press Enregistrer: the missing mention is listed, nothing is saved.
+- [ ] Fix it and save: the invoice opens numbered `2026/0001` (current year); quit and reopen, it is intact.
+- [ ] Editing the client's address afterwards does not change the invoice until the invoice itself
+      is edited and saved again.
+- [ ] Modifier → change a quantity → Enregistrer: totals change, the number and issue date stay.
+- [ ] Supprimer on the latest invoice says its number will be reused; the next invoice takes it.
+- [ ] Supprimer on an older invoice warns that its number will be missing from the series.
+- [ ] An invoice cancelled by a credit note shows neither Modifier nor Supprimer until the credit
+      note is deleted.
 
 ## 5. PDF
 

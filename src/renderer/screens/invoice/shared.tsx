@@ -1,13 +1,63 @@
 /** Pieces the invoice list, editor, read-only view and VAT report share. */
-import { useMemo, type JSX } from 'react'
+import { useMemo, useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
-import type { InvoiceListFilter, InvoiceSummary } from '@shared/documents'
+import type { InvoiceDocument, InvoiceListFilter, InvoiceSummary } from '@shared/documents'
 import type { VatGroup } from '@shared/invoice-calc'
+import { call } from '../../api'
 import { money, percent, date } from '../../format'
 import { useQuery } from '../../hooks'
 import { useI18n } from '../../i18n'
-import { Badge } from '../../ui'
+import { useRouter } from '../../router'
+import { Badge, ConfirmDialog, useToast } from '../../ui'
 import styles from './invoice.module.css'
+
+/**
+ * Confirms and deletes `doc`, saying whether its number goes back to the sequence (the
+ * latest one) or leaves a gap. Opens the invoice list once deleted; a refusal goes to
+ * `onFailed`.
+ */
+export function DeleteDocumentDialog({
+  doc,
+  onCancel,
+  onFailed
+}: {
+  doc: InvoiceDocument
+  onCancel(): void
+  onFailed(error: unknown): void
+}): JSX.Element {
+  const { t } = useI18n()
+  const { navigate } = useRouter()
+  const { notify } = useToast()
+  const [busy, setBusy] = useState(false)
+  const number = doc.numberText ?? t('editor.titleDraft')
+  let message: string
+  if (doc.status === 'draft') message = t('invoices.deleteDraft')
+  else message = t(doc.isLatestNumber ? 'invoices.deleteLatest' : 'invoices.deleteGap', { number })
+
+  async function remove(): Promise<void> {
+    setBusy(true)
+    try {
+      await call('invoices:delete', { id: doc.id })
+      notify(t('invoices.deleted'))
+      navigate({ name: 'invoices' })
+    } catch (failure) {
+      setBusy(false)
+      onFailed(failure)
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      title={t('invoices.deleteTitle', { number })}
+      message={message}
+      confirmLabel={t('invoiceView.delete')}
+      danger
+      busy={busy}
+      onConfirm={() => void remove()}
+      onCancel={onCancel}
+    />
+  )
+}
 
 /** What the totals panel shows: `DocumentTotals` of the editor or `DocumentAmounts` of an issued document. */
 export type Totals = {

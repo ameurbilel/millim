@@ -38,7 +38,8 @@ describe('IPC dispatch (task 3.1)', () => {
   it.each([
     ['clients:get', { id: 'one' }],
     ['clients:get', undefined],
-    ['invoices:issue', { id: -1 }],
+    ['invoices:update', { id: -1, data: {} }],
+    ['invoices:delete', { id: 0 }],
     ['invoices:setPaid', { id: 1 }],
     ['reports:vatSummary', { year: 1999 }],
     ['invoices:list', { status: 'paid' }],
@@ -60,17 +61,15 @@ describe('IPC dispatch (task 3.1)', () => {
       ok: true,
       data: { version: '0.0.0-test', databasePath: ':memory:', demo: false }
     })
-    expect(await dispatch(handlers, 'invoices:createDraft', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)).toMatchObject({
+    expect(await dispatch(handlers, 'invoices:create', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)).toMatchObject({
       ok: false,
       error: { code: 'NO_COMPANY' }
     })
   })
 
-  it('reports the missing mentions of a draft refused at issue', async () => {
+  it('reports the missing mentions of an invoice refused at save', async () => {
     await dispatch(handlers, 'company:save', { legalName: 'A', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'real' }, env)
-    const draft = await dispatch(handlers, 'invoices:createDraft', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)
-    if (!draft.ok) throw new Error(draft.error.message)
-    const result = await dispatch(handlers, 'invoices:issue', { id: draft.data.id }, env)
+    const result = await dispatch(handlers, 'invoices:create', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.error.code).toBe('MISSING_MENTIONS')

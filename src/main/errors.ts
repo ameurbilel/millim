@@ -18,7 +18,7 @@ export class AppError extends Error {
   }
 }
 
-/** `issueInvoice` refused: the draft lacks Article 18 mentions, all listed at once. */
+/** Saving an invoice was refused: it lacks Article 18 mentions, all listed at once. */
 export class MissingMentionsError extends AppError {
   readonly mentions: MissingMention[]
 

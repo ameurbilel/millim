@@ -23,8 +23,8 @@ Electron desktop app (TypeScript, React, SQLite) that creates invoices following
 - The UI never recomputes totals. It calls `invoice-calc.ts`.
 - Every form and every IPC payload is validated with `zod`.
 - `contextIsolation` stays on and `nodeIntegration` stays off. The UI talks to the main process only through the typed preload API.
-- An issued invoice is never edited or deleted. Mistakes are fixed with a credit note linked to the original.
-- Invoice numbers are sequential with no gaps, per year and per document type, and are assigned only when the invoice is issued.
+- An invoice is numbered when it is saved; there is no draft step. It stays editable and deletable (human decision, 2026-12-26, against the gapless-series practice; see `PROGRESS.md` 2.6). Editing never changes its number, year or issue date. Deleting the latest number of a year gives it back; deleting any other number leaves a gap, and the UI warns before it. A credit note still cancels an invoice; an invoice a credit note cancels is locked until the credit note is deleted.
+- Invoice numbers are sequential per year and per document type, and are assigned only when the invoice is saved.
 - Do not touch files outside the list given in the task.
 
 ## When finishing a task, report

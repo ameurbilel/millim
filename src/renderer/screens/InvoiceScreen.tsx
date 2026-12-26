@@ -7,13 +7,17 @@ import { Banner, Button, ErrorBanner, PageHeader, ui } from '../ui'
 import { InvoiceEditorScreen } from './InvoiceEditorScreen'
 import { IssuedView } from './invoice/IssuedView'
 
-/** One document: the editor while it is a draft, the read-only view once issued. */
+/**
+ * One document: the read-only view, or the editor while "Modifier" is on (and always
+ * for an unnumbered draft left by an older version).
+ */
 export function InvoiceScreen({ id }: { id: number }): JSX.Element {
   const { t } = useI18n()
   const { navigate } = useRouter()
   const query = useQuery('invoices:get', { id })
-  // The document a save, an issue or a payment returned, newer than the loaded one.
+  // The document a save or a payment returned, newer than the loaded one.
   const [current, setCurrent] = useState<InvoiceDocument | null>(null)
+  const [editing, setEditing] = useState(false)
   const doc = current ?? query.data
 
   if (doc === undefined || doc === null) {
@@ -31,6 +35,17 @@ export function InvoiceScreen({ id }: { id: number }): JSX.Element {
       </div>
     )
   }
-  if (doc.status === 'draft') return <InvoiceEditorScreen document={doc} onSaved={setCurrent} />
-  return <IssuedView doc={doc} onChange={setCurrent} />
+  if (doc.status === 'draft' || editing) {
+    return (
+      <InvoiceEditorScreen
+        document={doc}
+        onSaved={(saved) => {
+          setCurrent(saved)
+          setEditing(false)
+        }}
+        onCancel={doc.status === 'draft' ? undefined : () => setEditing(false)}
+      />
+    )
+  }
+  return <IssuedView doc={doc} onChange={setCurrent} onEdit={() => setEditing(true)} />
 }

@@ -51,6 +51,7 @@ function issuedInvoice(): InvoiceDocument {
     originalInvoiceId: null,
     originalNumberText: null,
     originalIssueDate: null,
+    isLatestNumber: true,
     creditNoteId: null,
     creditNoteNumberText: null,
     paidAt: null,

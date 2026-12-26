@@ -12,7 +12,7 @@ import {
 } from '../src/main/db'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
-const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql']
+const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql']
 const TABLES = [
   'company',
   'client',
@@ -174,7 +174,7 @@ describe('openDatabase', () => {
   it('records every migration once, the last one being CURRENT_SCHEMA_VERSION', () => {
     const records = appliedMigrations(open())
     expect(records.map((record) => record.filename)).toEqual(MIGRATION_FILES)
-    expect(records.map((record) => record.id)).toEqual([1, 2, 3])
+    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4])
     expect(CURRENT_SCHEMA_VERSION).toBe(records.at(-1)?.id)
   })
 })
@@ -315,7 +315,7 @@ describe('upgrade from schema 1 (task 8.2)', () => {
     expect(db.prepare('SELECT value FROM setting').get()).toEqual({ value: '"ar"' })
     // The rebuilt table still enforces the keys the lines point through.
     expect(db.pragma('foreign_key_check')).toEqual([])
-    expect(() => db.prepare('DELETE FROM invoice WHERE id = ?').run(issued)).toThrow(/cannot be deleted/)
+    expect(() => db.prepare('UPDATE invoice SET number = 8 WHERE id = ?').run(issued)).toThrow(/cannot be changed/)
     db.close()
   })
 })
@@ -449,57 +449,47 @@ describe('schema constraints', () => {
   })
 
   it.each([
-    ['total_ttc', 1],
-    ['status', 'draft'],
+    ['number', 9],
     ['number_text', '2026/0099'],
-    ['client_snapshot', '{}'],
-    ['operation_date', '2026-01-01'],
-    ['payment_method', 'cheque']
+    ['year', 2027],
+    ['issue_date', '2026-01-01'],
+    ['kind', 'credit_note'],
+    ['status', 'draft']
   ])('refuses to change %s on an issued invoice', (column, value) => {
     const invoiceId = insertIssued(db, clientId)
     expect(() => db.prepare(`UPDATE invoice SET ${column} = ? WHERE id = ?`).run(value, invoiceId)).toThrow(
-      /issued document cannot be changed/
+      /cannot be changed/
     )
   })
 
-  it('refuses to delete an issued invoice and deletes a draft with its lines and groups', () => {
+  it('lets the content of an issued invoice change, its lines and VAT groups included', () => {
     const invoiceId = insertIssued(db, clientId)
-    expect(() => db.prepare('DELETE FROM invoice WHERE id = ?').run(invoiceId)).toThrow(/cannot be deleted/)
-
-    const draftId = insertDraft(db, clientId)
-    insertLine(db, draftId)
-    db.prepare('INSERT INTO invoice_vat_group (invoice_id, rate_bp, base_ht, vat) VALUES (?, 1900, 1, 0)').run(draftId)
-    expect(db.prepare('DELETE FROM invoice WHERE id = ?').run(draftId).changes).toBe(1)
-    expect(count(db, 'SELECT COUNT(*) AS n FROM invoice_line WHERE invoice_id = ?', draftId)).toBe(0)
-    expect(count(db, 'SELECT COUNT(*) AS n FROM invoice_vat_group WHERE invoice_id = ?', draftId)).toBe(0)
+    db.prepare(
+      `UPDATE invoice SET total_ttc = 1, client_snapshot = '{}', operation_date = '2026-01-01',
+         payment_method = 'cheque' WHERE id = ?`
+    ).run(invoiceId)
+    expect(db.prepare('SELECT total_ttc, payment_method FROM invoice WHERE id = ?').get(invoiceId)).toEqual({
+      total_ttc: 1,
+      payment_method: 'cheque'
+    })
+    insertLine(db, invoiceId)
+    insertLine(db, invoiceId, 2)
+    db.prepare('UPDATE invoice_line SET unit_price = 1 WHERE invoice_id = ?').run(invoiceId)
+    expect(db.prepare('DELETE FROM invoice_line WHERE invoice_id = ? AND position = 2').run(invoiceId).changes).toBe(1)
+    db.prepare('INSERT INTO invoice_vat_group (invoice_id, rate_bp, base_ht, vat) VALUES (?, 1900, 1, 0)').run(invoiceId)
+    db.prepare('UPDATE invoice_vat_group SET vat = 9 WHERE invoice_id = ?').run(invoiceId)
+    expect(db.prepare('SELECT unit_price FROM invoice_line WHERE invoice_id = ?').all(invoiceId)).toEqual([{ unit_price: 1 }])
+    expect(db.prepare('DELETE FROM invoice_vat_group WHERE invoice_id = ?').run(invoiceId).changes).toBe(1)
   })
 
-  it('refuses to add, change or remove a line or a VAT group of an issued invoice', () => {
-    const draftId = insertDraft(db, clientId)
-    insertLine(db, draftId)
-    db.prepare('INSERT INTO invoice_vat_group (invoice_id, rate_bp, base_ht, vat) VALUES (?, 1900, 1, 0)').run(draftId)
-    db.prepare(
-      `UPDATE invoice SET status = 'issued', year = 2026, number = 5, number_text = '2026/0005',
-         issue_date = '2026-12-20', operation_date = '2026-12-20', company_snapshot = ?, client_snapshot = ?
-       WHERE id = ?`
-    ).run(COMPANY_SNAPSHOT, CLIENT_SNAPSHOT, draftId)
-
-    expect(() => insertLine(db, draftId, 2)).toThrow(/lines of an issued document/)
-    expect(() => db.prepare('UPDATE invoice_line SET unit_price = 1 WHERE invoice_id = ?').run(draftId)).toThrow(
-      /lines of an issued document/
-    )
-    expect(() => db.prepare('DELETE FROM invoice_line WHERE invoice_id = ?').run(draftId)).toThrow(
-      /lines of an issued document/
-    )
-    expect(() =>
-      db.prepare('INSERT INTO invoice_vat_group (invoice_id, rate_bp, base_ht, vat) VALUES (?, 700, 1, 0)').run(draftId)
-    ).toThrow(/VAT groups of an issued document/)
-    expect(() => db.prepare('UPDATE invoice_vat_group SET vat = 9 WHERE invoice_id = ?').run(draftId)).toThrow(
-      /VAT groups of an issued document/
-    )
-    expect(() => db.prepare('DELETE FROM invoice_vat_group WHERE invoice_id = ?').run(draftId)).toThrow(
-      /VAT groups of an issued document/
-    )
+  it('deletes an issued invoice and a draft with their lines and groups', () => {
+    for (const id of [insertIssued(db, clientId), insertDraft(db, clientId)]) {
+      insertLine(db, id)
+      db.prepare('INSERT INTO invoice_vat_group (invoice_id, rate_bp, base_ht, vat) VALUES (?, 1900, 1, 0)').run(id)
+      expect(db.prepare('DELETE FROM invoice WHERE id = ?').run(id).changes).toBe(1)
+      expect(count(db, 'SELECT COUNT(*) AS n FROM invoice_line WHERE invoice_id = ?', id)).toBe(0)
+      expect(count(db, 'SELECT COUNT(*) AS n FROM invoice_vat_group WHERE invoice_id = ?', id)).toBe(0)
+    }
   })
 
   it('requires a credit note to point at an original, and an invoice not to', () => {

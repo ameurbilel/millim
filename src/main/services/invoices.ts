@@ -1,30 +1,33 @@
 /**
- * The invoice lifecycle (tasks 2.4b, 2.5 and 7.1): issue a draft, cancel an issued
- * invoice with a credit note, record a payment. Each runs in one transaction, so a
- * refused or failed issue consumes no number (`takeNextNumber` rolls back with it).
+ * The invoice lifecycle (tasks 2.4b, 2.5, 2.6 and 7.1). An invoice is saved directly:
+ * `createInvoice` checks every Article 18 mention, numbers it and copies the company
+ * and client in one step. It stays editable (`updateInvoice` keeps its number and
+ * issue date) and deletable (`deleteInvoice` gives the number back when it was the
+ * last one handed out). A credit note cancels an invoice; a payment date is recorded.
+ * Each runs in one transaction, so a refused or failed save writes nothing and
+ * consumes no number (`takeNextNumber` rolls back with it).
  */
 
 import type Database from 'better-sqlite3'
 import { isCalendarDate } from '../../shared/dates'
-import type { DocumentLine, InvoiceDocument } from '../../shared/documents'
-import { calcDocument, documentChargesVat, negateDocumentTotals, type DocumentTotals } from '../../shared/invoice-calc'
-import { checkMandatoryMentions, type MissingMention } from '../../shared/mandatory-mentions'
-import { formatDocumentNumber, type NumberFormat } from '../../shared/numbering'
-import type { Client, Company } from '../../shared/schemas'
-import type { TaxConfig } from '../../shared/tax-rules'
+import { invoiceInputSchema, type InvoiceDocument, type InvoiceFields } from '../../shared/documents'
+import { negateDocumentTotals, type DocumentTotals } from '../../shared/invoice-calc'
+import { checkMandatoryMentions } from '../../shared/mandatory-mentions'
+import { formatDocumentNumber, type DocumentKind } from '../../shared/numbering'
+import type { Client } from '../../shared/schemas'
 import { AppError, MissingMentionsError } from '../errors'
-import { getClient } from '../repositories/client'
 import { getCompany } from '../repositories/company'
 import {
   clientSnapshot,
   companySnapshot,
+  computeContent,
   readGroups,
   readInvoiceRow,
   readLines,
   requireInvoice,
   insertDraftRow,
   writeContent,
-  type InvoiceRow
+  type InvoiceContent
 } from '../repositories/invoice'
 import { getNumberFormat, getTaxConfig } from '../repositories/settings'
 import { peekNextNumber, takeNextNumber } from './sequence'
@@ -38,6 +41,30 @@ const ISSUE = `
       stamp_duty = @stampDuty, withholding = @withholding, net_to_pay = @netToPay,
       payment_method = @paymentMethod, due_date = @dueDate
   WHERE id = @id AND status = 'draft'
+`
+
+// Number, year, issue date and kind are left out on purpose: editing never renumbers
+// (`invoice_issued_identity_fixed`, migrations/004_editable_invoices.sql).
+const UPDATE_ISSUED = `
+  UPDATE invoice
+  SET operation_date = @operationDate, client_id = @clientId,
+      company_snapshot = @companySnapshot, client_snapshot = @clientSnapshot,
+      total_ht = @totalHt, total_vat = @totalVat, total_ttc = @totalTtc,
+      stamp_duty = @stampDuty, withholding = @withholding, net_to_pay = @netToPay,
+      payment_method = @paymentMethod, due_date = @dueDate
+  WHERE id = @id AND status = 'issued'
+`
+
+const SELECT_CREDIT_NOTE_OF =
+  "SELECT number_text FROM invoice WHERE original_invoice_id = @id AND kind = 'credit_note'"
+
+const SELECT_HIGHEST_NUMBER =
+  "SELECT MAX(number) AS highest FROM invoice WHERE kind = @kind AND year = @year AND status = 'issued'"
+
+// Only the last number handed out is given back; any other deleted number stays a gap.
+const RELEASE_NUMBER = `
+  UPDATE sequence SET last_number = @highest
+  WHERE kind = @kind AND year = @year AND last_number = @number
 `
 
 function assertToday(today: string): number {
@@ -56,37 +83,21 @@ function amountsOf(totals: DocumentTotals): Record<string, number> {
   }
 }
 
-type IssueContext = {
-  row: InvoiceRow
-  company: Company | null
-  client: Client | null
-  tax: TaxConfig
-  format: NumberFormat
-  lines: DocumentLine[]
-  /** `documentChargesVat` for the live supplier regime and client. */
-  chargesVat: boolean
-  missing: MissingMention[]
-}
+type CheckedContent = InvoiceContent & { client: Client; operationDate: string }
 
-/** Everything issuing draft `id` in `year` depends on, and the mentions it still lacks. */
-function prepareIssue(db: Database.Database, id: number, year: number): IssueContext {
-  const row = readInvoiceRow(db, id)
-  if (row === null) throw new AppError('NOT_FOUND', `no invoice with id ${id}`)
-  if (row.status !== 'draft') {
-    throw new AppError('CONFLICT', `invoice ${row.number_text ?? id} is already issued`)
-  }
-  const company = getCompany(db)
-  const client = row.client_id === null ? null : getClient(db, row.client_id)
-  const tax = getTaxConfig(db)
-  const format = getNumberFormat(db)
-  const lines = readLines(db, id)
-  const vatRegime = company?.vatRegime ?? 'real'
-  const chargesVat = documentChargesVat(vatRegime, client?.vatRegistered ?? true)
+/**
+ * Compute `data` and check every Article 18 mention as it would print under
+ * `numberText`. Throws `MissingMentionsError` listing them all, `ZodError` for a VAT
+ * rate that is not configured, or `AppError` NO_COMPANY / NOT_FOUND.
+ */
+function checkedContent(db: Database.Database, data: InvoiceFields, numberText: string): CheckedContent {
+  const content = computeContent(db, data)
+  const { company, client } = content
   const missing = checkMandatoryMentions(
     {
-      invoiceNumber: formatDocumentNumber(row.kind, year, peekNextNumber(db, row.kind, year), format),
-      operationDate: row.operation_date ?? undefined,
-      supplier: { taxId: company?.taxId, vatRegime },
+      invoiceNumber: numberText,
+      operationDate: data.operationDate ?? undefined,
+      supplier: { taxId: company.taxId, vatRegime: company.vatRegime },
       client: {
         type: client?.type ?? 'company',
         name: client?.name,
@@ -94,83 +105,137 @@ function prepareIssue(db: Database.Database, id: number, year: number): IssueCon
         taxId: client?.taxId ?? undefined,
         vatRegistered: client?.vatRegistered ?? true
       },
-      lines: lines.map((line) => ({
+      lines: content.lines.map((line) => ({
         description: line.description,
         unitPriceMillimes: line.unitPriceMillimes,
         vatRateBp: line.vatRateBp
       }))
     },
-    { requireNumber: true, vatRatesBp: tax.vatRatesBp }
+    { requireNumber: true, vatRatesBp: getTaxConfig(db).vatRatesBp }
   )
-  return { row, company, client, tax, format, lines, chargesVat, missing }
+  if (missing.length > 0) throw new MissingMentionsError(missing)
+  // The mentions check passed, so both exist; the guard narrows the types.
+  if (client === null || data.operationDate === null) throw new AppError('CONFLICT', 'the invoice is incomplete')
+  return { ...content, client, operationDate: data.operationDate }
 }
 
-/** The Article 18 mentions draft `id` still lacks if it were issued on `today`; `[]` when ready. */
-export function checkDraft(db: Database.Database, id: number, today: string): MissingMention[] {
-  return prepareIssue(db, id, assertToday(today)).missing
+/** The snapshot, totals and payment columns `ISSUE` and `UPDATE_ISSUED` share. */
+function storedFields(content: CheckedContent, data: InvoiceFields): Record<string, unknown> {
+  return {
+    operationDate: content.operationDate,
+    clientId: content.client.id,
+    companySnapshot: JSON.stringify(companySnapshot(content.company)),
+    clientSnapshot: JSON.stringify(clientSnapshot(content.client)),
+    paymentMethod: data.paymentMethod,
+    dueDate: data.dueDate,
+    ...content.amounts
+  }
+}
+
+/** Number the unnumbered row `id` with `data`, issued on `today`. Runs inside the caller's transaction. */
+function numberRow(db: Database.Database, id: number, kind: DocumentKind, data: InvoiceFields, today: string): void {
+  const year = assertToday(today)
+  const format = getNumberFormat(db)
+  const content = checkedContent(db, data, formatDocumentNumber(kind, year, peekNextNumber(db, kind, year), format))
+  const number = takeNextNumber(db, kind, year)
+  writeContent(db, id, content.lines, content.groups)
+  db.prepare(ISSUE).run({
+    id,
+    year,
+    number,
+    numberText: formatDocumentNumber(kind, year, number, format),
+    issueDate: today,
+    ...storedFields(content, data)
+  })
+}
+
+function creditNoteOf(db: Database.Database, id: number): string | null | undefined {
+  const row = db.prepare(SELECT_CREDIT_NOTE_OF).get({ id }) as { number_text: string | null } | undefined
+  return row === undefined ? undefined : row.number_text
 }
 
 /**
- * Issue draft `id` on `today` (YYYY-MM-DD, the local date): check every Article 18
- * mention, recompute the totals with the live tax config, take the next number of the
- * issue year, copy the company and client into the snapshots and lock the document.
+ * Save a new invoice issued on `today` (YYYY-MM-DD, the local date): check every
+ * Article 18 mention, compute the totals with the live tax config, take the next number
+ * of the issue year and copy the company and client into the snapshots.
  *
- * Throws `MissingMentionsError` listing every missing mention (nothing is written and
- * no number is consumed), `AppError` NOT_FOUND / CONFLICT, or RangeError for a line the
- * calculation refuses.
+ * Throws `ZodError`, `MissingMentionsError` listing every missing mention (nothing is
+ * written and no number is consumed), or `AppError` NO_COMPANY / NOT_FOUND.
  */
-export function issueInvoice(db: Database.Database, id: number, today: string): InvoiceDocument {
-  const year = assertToday(today)
-  db.transaction(() => {
-    const { row, company, client, tax, format, lines, chargesVat, missing } = prepareIssue(db, id, year)
-    if (missing.length > 0) throw new MissingMentionsError(missing)
-    // The mentions check passed, so both exist; the guard narrows the types.
-    if (company === null || client === null || row.operation_date === null) {
-      throw new AppError('CONFLICT', 'the draft is incomplete')
-    }
-
-    const inputs = lines.map((line) => ({
-      quantityThousandths: line.quantityThousandths,
-      unitPriceMillimes: line.unitPriceMillimes,
-      discountBp: line.discountBp,
-      // No VAT charged (flat-rate supplier or client not subject to VAT): the issued
-      // lines carry no rate, so the document shows none.
-      vatRateBp: chargesVat ? line.vatRateBp : null
-    }))
-    const totals = calcDocument(inputs, {
-      chargesVat,
-      tax,
-      clientIsWithholdingAgent: client.withholdingAgent
-    })
-    writeContent(
-      db,
-      id,
-      lines.map((line, index) => ({
-        ...line,
-        position: index + 1,
-        vatRateBp: inputs[index]?.vatRateBp ?? null,
-        lineTotalHt: totals.lines[index]?.totalHt ?? 0
-      })),
-      totals.vatGroups
-    )
-
-    const number = takeNextNumber(db, row.kind, year)
-    db.prepare(ISSUE).run({
-      id,
-      year,
-      number,
-      numberText: formatDocumentNumber(row.kind, year, number, format),
-      issueDate: today,
-      operationDate: row.operation_date,
-      clientId: client.id,
-      companySnapshot: JSON.stringify(companySnapshot(company)),
-      clientSnapshot: JSON.stringify(clientSnapshot(client)),
-      paymentMethod: row.payment_method,
-      dueDate: row.due_date,
-      ...amountsOf(totals)
-    })
+export function createInvoice(db: Database.Database, input: unknown, today: string): InvoiceDocument {
+  const data = invoiceInputSchema.parse(input)
+  const id = db.transaction(() => {
+    const newId = insertDraftRow(db, 'invoice', null)
+    numberRow(db, newId, 'invoice', data, today)
+    return newId
   })()
   return requireInvoice(db, id)
+}
+
+/**
+ * Replace the content of invoice `id`, paid or not: same checks and computation as
+ * `createInvoice`, fresh company and client snapshots, same number, issue date and
+ * payment date. An unnumbered draft left by an older version is numbered on `today`.
+ *
+ * Throws like `createInvoice`, and `AppError` CONFLICT for a credit note (it mirrors its
+ * invoice) or for an invoice a credit note cancels (delete the credit note first).
+ */
+export function updateInvoice(db: Database.Database, id: number, input: unknown, today: string): InvoiceDocument {
+  const data = invoiceInputSchema.parse(input)
+  db.transaction(() => {
+    const row = readInvoiceRow(db, id)
+    if (row === null) throw new AppError('NOT_FOUND', `no invoice with id ${id}`)
+    if (row.kind === 'credit_note') {
+      throw new AppError('CONFLICT', `credit note ${row.number_text ?? id} mirrors its invoice and cannot be edited`)
+    }
+    if (row.status === 'draft') {
+      numberRow(db, id, row.kind, data, today)
+      return
+    }
+    const credit = creditNoteOf(db, id)
+    if (credit !== undefined) {
+      throw new AppError(
+        'CONFLICT',
+        `invoice ${row.number_text ?? id} is cancelled by credit note ${credit ?? ''}: delete the credit note before editing the invoice`
+      )
+    }
+    const content = checkedContent(db, data, row.number_text ?? '')
+    writeContent(db, id, content.lines, content.groups)
+    db.prepare(UPDATE_ISSUED).run({ id, ...storedFields(content, data) })
+  })()
+  return requireInvoice(db, id)
+}
+
+/**
+ * Delete invoice or credit note `id` with its lines. When its number is the last one
+ * handed out for its kind and year, the sequence steps back to the highest number still
+ * in use, so the next document reuses it; deleting any other numbered document leaves
+ * a gap (the human's decision, PROGRESS.md 2.6). Deleting a credit note restores the
+ * invoice it cancelled.
+ *
+ * Throws `AppError` NOT_FOUND, or CONFLICT for an invoice a credit note cancels.
+ */
+export function deleteInvoice(db: Database.Database, id: number): void {
+  db.transaction(() => {
+    const row = readInvoiceRow(db, id)
+    if (row === null) throw new AppError('NOT_FOUND', `no invoice with id ${id}`)
+    if (row.kind === 'invoice') {
+      const credit = creditNoteOf(db, id)
+      if (credit !== undefined) {
+        throw new AppError(
+          'CONFLICT',
+          `invoice ${row.number_text ?? id} is cancelled by credit note ${credit ?? ''}: delete the credit note first`
+        )
+      }
+    }
+    db.prepare('DELETE FROM invoice WHERE id = @id').run({ id })
+    if (row.status === 'issued' && row.year !== null && row.number !== null) {
+      const { highest } = db.prepare(SELECT_HIGHEST_NUMBER).get({ kind: row.kind, year: row.year }) as {
+        highest: number | null
+      }
+      db.prepare(RELEASE_NUMBER).run({ kind: row.kind, year: row.year, number: row.number, highest: highest ?? 0 })
+    }
+  })()
 }
 
 /**
@@ -246,10 +311,7 @@ export function createCreditNote(db: Database.Database, originalId: number, toda
   return requireInvoice(db, id)
 }
 
-/**
- * Record (`paidAt` a date) or clear (`null`) the payment of issued invoice `id`. The
- * payment date is the only column the immutability trigger lets change.
- */
+/** Record (`paidAt` a date) or clear (`null`) the payment of issued invoice `id`. */
 export function setInvoicePaid(db: Database.Database, id: number, paidAt: string | null): InvoiceDocument {
   if (paidAt !== null && !isCalendarDate(paidAt)) {
     throw new RangeError(`payment date must be YYYY-MM-DD, got ${paidAt}`)

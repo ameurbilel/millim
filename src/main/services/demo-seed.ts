@@ -1,23 +1,21 @@
 /**
  * Sample data for the demonstration build (`electron-vite build --mode demo`). On an
  * empty database it creates a fictitious company, clients, products, issued invoices
- * over the last weeks (some paid, one cancelled by a credit note) and two drafts — one
- * ready to issue, one missing a description to show the mandatory-mentions check.
+ * over the last weeks (some paid, one cancelled by a credit note) and one dated today.
  *
  * Everything goes through the real repositories and services, so numbers, snapshots,
- * totals and locks are exactly what real use produces. Every identifier is fictitious.
+ * and totals are exactly what real use produces. Every identifier is fictitious.
  * Tax settings stay at their defaults: no stamp duty or withholding figure is invented.
  */
 
 import type Database from 'better-sqlite3'
 import { isCalendarDate } from '../../shared/dates'
-import type { DraftInput, PaymentMethod } from '../../shared/documents'
+import type { InvoiceInput, PaymentMethod } from '../../shared/documents'
 import type { Product } from '../../shared/schemas'
 import { createClient } from '../repositories/client'
 import { getCompany, saveCompany } from '../repositories/company'
-import { createDraft } from '../repositories/invoice'
 import { createProduct } from '../repositories/product'
-import { createCreditNote, issueInvoice, setInvoicePaid } from './invoices'
+import { createCreditNote, createInvoice, setInvoicePaid } from './invoices'
 
 /** `iso` moved by `days` calendar days (UTC arithmetic, no time-zone drift). */
 function addDays(iso: string, days: number): string {
@@ -90,7 +88,7 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     const clientIds = new Map<string, number>(CLIENTS.map((client) => [client.name, createClient(db, client).id]))
     const products = new Map<string, Product>(PRODUCTS.map((product) => [product.label, createProduct(db, product)]))
 
-    const draftOf = (client: string, operationDate: string, paymentMethod: PaymentMethod, lines: DemoLine[]): DraftInput => ({
+    const invoiceOf = (client: string, operationDate: string, paymentMethod: PaymentMethod, lines: DemoLine[]): InvoiceInput => ({
       clientId: clientIds.get(client) ?? null,
       operationDate,
       dueDate: addDays(operationDate, 30),
@@ -113,7 +111,7 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     const followUps: { date: string; run(): void }[] = []
     for (const spec of INVOICES) {
       const date = addDays(today, -spec.daysAgo)
-      const issued = issueInvoice(db, createDraft(db, draftOf(spec.client, date, spec.paymentMethod, spec.lines)).id, date)
+      const issued = createInvoice(db, invoiceOf(spec.client, date, spec.paymentMethod, spec.lines), date)
       if (spec.paidAfterDays !== undefined) {
         const paidAt = addDays(date, spec.paidAfterDays)
         followUps.push({ date: paidAt, run: () => setInvoicePaid(db, issued.id, paidAt) })
@@ -125,12 +123,10 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     }
     for (const followUp of followUps.sort((a, b) => a.date.localeCompare(b.date))) followUp.run()
 
-    createDraft(db, draftOf('Office Régional du Centre', today, 'transfer', [
+    createInvoice(db, invoiceOf('Office Régional du Centre', today, 'transfer', [
       { product: 'Maintenance applicative mensuelle', quantityThousandths: 6000 },
       { product: 'Frais de déplacement', quantityThousandths: 1000 }
-    ]))
-    const incomplete = draftOf('Ferro Import GmbH', today, 'transfer', [{ product: 'Formation des utilisateurs', quantityThousandths: 2000 }])
-    createDraft(db, { ...incomplete, lines: incomplete.lines.map((line) => ({ ...line, description: '' })) })
+    ]), today)
   })()
   return true
 }

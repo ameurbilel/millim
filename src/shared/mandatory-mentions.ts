@@ -45,9 +45,9 @@ export type MissingMention = {
 
 export type MandatoryMentionsOptions = {
   /**
-   * A draft being edited may not have its number yet: numbering happens at
-   * issue time (RULES.md 27), so `INVOICE_NUMBER` is only required when this
-   * is true. `issueInvoice()` (task 2.4) passes it.
+   * An invoice being typed has no number yet: numbering happens when it is
+   * saved (RULES.md 27), so `INVOICE_NUMBER` is only required when this is
+   * true. Saving an invoice (src/main/services/invoices.ts) passes it.
    */
   requireNumber?: boolean
   /** The configured VAT rates (`TaxConfig.vatRatesBp`); a real-regime line must use one. */

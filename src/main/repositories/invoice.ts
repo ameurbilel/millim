@@ -1,11 +1,8 @@
 /**
- * Invoice repository (task 2.4a): drafts and the read side of every document.
- *
- * A draft is fully editable and deletable. Its totals are recomputed from its lines
- * with `calcDocument` on every save, against the live company regime, tax config and
- * client, so the list can show an amount; `issueInvoice` (src/main/services/invoices.ts)
- * recomputes them once more at issue time. Issued documents are only read here: the
- * triggers of `migrations/002_invoice_lifecycle.sql` refuse any change to them.
+ * Invoice repository: the read side of every document, and the building blocks the
+ * lifecycle service (src/main/services/invoices.ts) writes with — the content of an
+ * invoice computed from its lines with `calcDocument` against the live company regime,
+ * tax config and client, and the statements that store lines and VAT groups.
  *
  * Every statement is a literal SQL string with bound parameters.
  */
@@ -13,21 +10,20 @@
 import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import {
-  draftInputSchema,
   invoiceListFilterSchema,
   type ClientSnapshot,
   type CompanySnapshot,
   type DocumentAmounts,
   type DocumentLine,
-  type DraftFields,
   type InvoiceDocument,
+  type InvoiceFields,
   type InvoiceSummary,
   type PaymentMethod
 } from '../../shared/documents'
 import { calcDocument, documentChargesVat, type VatGroup } from '../../shared/invoice-calc'
 import type { DocumentKind } from '../../shared/numbering'
 import type { Client, Company } from '../../shared/schemas'
-import { isValidVatRate, type VatRegime } from '../../shared/tax-rules'
+import { isValidVatRate } from '../../shared/tax-rules'
 import { AppError } from '../errors'
 import { getClient } from './client'
 import { getCompany } from './company'
@@ -103,19 +99,12 @@ const SELECT_GROUPS =
 const SELECT_CREDIT_NOTE =
   "SELECT id, number_text FROM invoice WHERE original_invoice_id = @id AND kind = 'credit_note'"
 const SELECT_NUMBER = 'SELECT number_text, issue_date FROM invoice WHERE id = @id'
+const SELECT_LAST_NUMBER = 'SELECT last_number FROM sequence WHERE kind = @kind AND year = @year'
 
 const INSERT_DRAFT = `
   INSERT INTO invoice (kind, status, total_ht, total_vat, total_ttc, stamp_duty, withholding,
                        net_to_pay, original_invoice_id, created_at)
   VALUES (@kind, 'draft', 0, 0, 0, 0, 0, 0, @originalInvoiceId, @createdAt)
-`
-const UPDATE_DRAFT = `
-  UPDATE invoice
-  SET client_id = @clientId, operation_date = @operationDate, due_date = @dueDate,
-      payment_method = @paymentMethod, total_ht = @totalHt, total_vat = @totalVat,
-      total_ttc = @totalTtc, stamp_duty = @stampDuty, withholding = @withholding,
-      net_to_pay = @netToPay
-  WHERE id = @id AND status = 'draft'
 `
 const DELETE_LINES = 'DELETE FROM invoice_line WHERE invoice_id = @id'
 const DELETE_GROUPS = 'DELETE FROM invoice_vat_group WHERE invoice_id = @id'
@@ -208,7 +197,7 @@ export function readGroups(db: Database.Database, id: number): VatGroup[] {
   }))
 }
 
-/** Replace the lines and VAT groups of a document that is still a draft. */
+/** Replace the lines and VAT groups of a document. */
 export function writeContent(
   db: Database.Database,
   invoiceId: number,
@@ -223,7 +212,10 @@ export function writeContent(
   for (const group of groups) insertGroup.run({ invoiceId, ...group })
 }
 
-/** Inserts an empty draft row and returns its id; `writeContent` and `UPDATE_DRAFT` fill it. */
+/**
+ * Inserts an empty unnumbered row and returns its id; the lifecycle service fills and
+ * numbers it in the same transaction, so no unnumbered row survives a save.
+ */
 export function insertDraftRow(
   db: Database.Database,
   kind: DocumentKind,
@@ -244,7 +236,14 @@ const ZERO_AMOUNTS: DocumentAmounts = {
   netToPay: 0
 }
 
-type ComputedDraft = { lines: DocumentLine[]; groups: VatGroup[]; amounts: DocumentAmounts }
+/** An invoice computed from its fields, with the live company and client it used. */
+export type InvoiceContent = {
+  company: Company
+  client: Client | null
+  lines: DocumentLine[]
+  groups: VatGroup[]
+  amounts: DocumentAmounts
+}
 
 function requireCompany(db: Database.Database): Company {
   const company = getCompany(db)
@@ -255,13 +254,12 @@ function requireCompany(db: Database.Database): Company {
 }
 
 /**
- * Totals of a draft with the live regime, tax config and client. Under the real
- * regime every line needs a configured VAT rate; under the flat-rate regime the rate
- * is dropped, because a flat-rate supplier charges no VAT. For a client not subject
- * to VAT the rates are kept on the draft (so choosing another client restores them)
- * but not applied; `issueInvoice` drops them.
+ * Lines and totals of `data` with the live regime, tax config and client. When VAT is
+ * charged every line needs a configured VAT rate; when it is not (flat-rate supplier,
+ * or a client not subject to VAT) the rates are dropped. Throws `ZodError` naming the
+ * line whose rate is not configured, or `AppError` NO_COMPANY / NOT_FOUND.
  */
-function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
+export function computeContent(db: Database.Database, data: InvoiceFields): InvoiceContent {
   const company = requireCompany(db)
   const tax = getTaxConfig(db)
   let client: Client | null = null
@@ -270,12 +268,8 @@ function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
     if (client === null) throw new AppError('NOT_FOUND', `no client with id ${data.clientId}`)
   }
 
-  const regime: VatRegime = company.vatRegime
-  const chargesVat = documentChargesVat(regime, client?.vatRegistered ?? true)
-  const lines = data.lines.map((line) => ({
-    ...line,
-    vatRateBp: regime === 'flat_rate' ? null : line.vatRateBp
-  }))
+  const chargesVat = documentChargesVat(company.vatRegime, client?.vatRegistered ?? true)
+  const lines = data.lines.map((line) => ({ ...line, vatRateBp: chargesVat ? line.vatRateBp : null }))
   if (chargesVat) {
     const issues = lines.flatMap((line, index) =>
       line.vatRateBp !== null && isValidVatRate(line.vatRateBp, tax.vatRatesBp)
@@ -291,13 +285,12 @@ function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
     )
     if (issues.length > 0) throw new z.ZodError(issues)
   }
-  if (lines.length === 0) return { lines: [], groups: [], amounts: ZERO_AMOUNTS }
+  if (lines.length === 0) return { company, client, lines: [], groups: [], amounts: ZERO_AMOUNTS }
 
-  const totals = calcDocument(
-    lines.map((line) => (chargesVat ? line : { ...line, vatRateBp: null })),
-    { chargesVat, tax, clientIsWithholdingAgent: client?.withholdingAgent ?? false }
-  )
+  const totals = calcDocument(lines, { chargesVat, tax, clientIsWithholdingAgent: client?.withholdingAgent ?? false })
   return {
+    company,
+    client,
     lines: lines.map((line, index) => ({
       position: index + 1,
       ...line,
@@ -315,59 +308,10 @@ function computeDraft(db: Database.Database, data: DraftFields): ComputedDraft {
   }
 }
 
-function writeDraft(db: Database.Database, id: number, data: DraftFields, computed: ComputedDraft): void {
-  db.prepare(UPDATE_DRAFT).run({
-    id,
-    clientId: data.clientId,
-    operationDate: data.operationDate,
-    dueDate: data.dueDate,
-    paymentMethod: data.paymentMethod,
-    ...computed.amounts
-  })
-  writeContent(db, id, computed.lines, computed.groups)
-}
-
-function requireDraft(db: Database.Database, id: number): InvoiceRow {
-  const row = readInvoiceRow(db, id)
-  if (row === null) throw new AppError('NOT_FOUND', `no invoice with id ${id}`)
-  if (row.status !== 'draft') {
-    throw new AppError('CONFLICT', `invoice ${row.number_text ?? id} is issued and can no longer be changed`)
-  }
-  return row
-}
-
 export function requireInvoice(db: Database.Database, id: number): InvoiceDocument {
   const document = getInvoice(db, id)
   if (document === null) throw new AppError('NOT_FOUND', `no invoice with id ${id}`)
   return document
-}
-
-/** Validate and save a new invoice draft. Throws `ZodError`, or `AppError` NO_COMPANY / NOT_FOUND. */
-export function createDraft(db: Database.Database, input: unknown): InvoiceDocument {
-  const data = draftInputSchema.parse(input)
-  const id = db.transaction(() => {
-    const computed = computeDraft(db, data)
-    const newId = insertDraftRow(db, 'invoice', null)
-    writeDraft(db, newId, data, computed)
-    return newId
-  })()
-  return requireInvoice(db, id)
-}
-
-/** Replace the content of draft `id`. An issued document throws `AppError` CONFLICT. */
-export function updateDraft(db: Database.Database, id: number, input: unknown): InvoiceDocument {
-  const data = draftInputSchema.parse(input)
-  db.transaction(() => {
-    requireDraft(db, id)
-    writeDraft(db, id, data, computeDraft(db, data))
-  })()
-  return requireInvoice(db, id)
-}
-
-/** Delete draft `id` with its lines. An issued document is never deleted (CONFLICT). */
-export function deleteDraft(db: Database.Database, id: number): void {
-  requireDraft(db, id)
-  db.prepare('DELETE FROM invoice WHERE id = @id').run({ id })
 }
 
 /** The document with its lines, VAT groups and links, or `null`. */
@@ -397,6 +341,11 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
   const creditNote = db.prepare(SELECT_CREDIT_NOTE).get({ id }) as
     | { id: number; number_text: string | null }
     | undefined
+  const lastNumber =
+    row.status === 'issued' && row.year !== null
+      ? (db.prepare(SELECT_LAST_NUMBER).get({ kind: row.kind, year: row.year }) as { last_number: number } | undefined)
+          ?.last_number
+      : undefined
 
   return {
     id: row.id,
@@ -427,6 +376,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
     originalInvoiceId: row.original_invoice_id,
     originalNumberText: original?.number_text ?? null,
     originalIssueDate: original?.issue_date ?? null,
+    isLatestNumber: row.number !== null && row.number === lastNumber,
     creditNoteId: creditNote?.id ?? null,
     creditNoteNumberText: creditNote?.number_text ?? null,
     paidAt: row.paid_at,
@@ -434,7 +384,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
   }
 }
 
-/** Drafts first, then issued documents newest first. Throws `ZodError` for bad filters. */
+/** Unnumbered drafts left by older versions first, then documents newest first. Throws `ZodError` for bad filters. */
 export function listInvoices(db: Database.Database, input: unknown = {}): InvoiceSummary[] {
   const filter = invoiceListFilterSchema.parse(input)
   const where: string[] = []

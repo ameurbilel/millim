@@ -8,7 +8,6 @@ import { ZodError } from 'zod'
 import { openDatabase } from '../src/main/db'
 import { createClient } from '../src/main/repositories/client'
 import { saveCompany } from '../src/main/repositories/company'
-import { createDraft } from '../src/main/repositories/invoice'
 import { createProduct } from '../src/main/repositories/product'
 import {
   getLanguage,
@@ -19,7 +18,7 @@ import {
   saveTaxConfig
 } from '../src/main/repositories/settings'
 import { assertMillimDatabase, backupDatabase, restoreDatabase } from '../src/main/services/backup'
-import { createCreditNote, issueInvoice } from '../src/main/services/invoices'
+import { createCreditNote, createInvoice } from '../src/main/services/invoices'
 import { vatSummary } from '../src/main/services/reports'
 import { DEFAULT_NUMBER_FORMAT } from '../src/shared/numbering'
 import { basisPointsToPercent, millimesToCsvAmount, vatSummaryToCsv } from '../src/shared/reports'
@@ -44,7 +43,9 @@ function seedIssued(target: Database.Database, issueDate: string, lines: { price
     saveCompany(target, { legalName: 'Atelier', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'real' })
   }
   const client = createClient(target, { type: 'individual', name: 'Client', address: 'Sfax' })
-  const draft = createDraft(target, {
+  return createInvoice(
+    target,
+    {
     clientId: client.id,
     operationDate: issueDate,
     dueDate: null,
@@ -56,8 +57,9 @@ function seedIssued(target: Database.Database, issueDate: string, lines: { price
       discountBp: 0,
       vatRateBp: line.rate
     }))
-  })
-  return issueInvoice(target, draft.id, issueDate).id
+    },
+    issueDate
+  ).id
 }
 
 describe('settings repository', () => {

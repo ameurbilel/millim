@@ -8,8 +8,8 @@
  */
 
 import type {
-  DraftInput,
   InvoiceDocument,
+  InvoiceInput,
   InvoiceListFilter,
   InvoiceSummary
 } from './documents'
@@ -72,12 +72,11 @@ export type IpcContract = {
 
   'invoices:list': { input: InvoiceListFilter; output: InvoiceSummary[] }
   'invoices:get': { input: IdInput; output: InvoiceDocument | null }
-  'invoices:createDraft': { input: DraftInput; output: InvoiceDocument }
-  'invoices:updateDraft': { input: { id: number; data: DraftInput }; output: InvoiceDocument }
-  'invoices:deleteDraft': { input: IdInput; output: null }
-  /** The mentions the draft still lacks if it were issued today; `[]` when ready. */
-  'invoices:checkDraft': { input: IdInput; output: MissingMention[] }
-  'invoices:issue': { input: IdInput; output: InvoiceDocument }
+  /** Checks every mention, numbers and saves; refused with MISSING_MENTIONS otherwise. */
+  'invoices:create': { input: InvoiceInput; output: InvoiceDocument }
+  /** Same checks; the number and issue date stay. */
+  'invoices:update': { input: { id: number; data: InvoiceInput }; output: InvoiceDocument }
+  'invoices:delete': { input: IdInput; output: null }
   'invoices:createCreditNote': { input: IdInput; output: InvoiceDocument }
   'invoices:setPaid': { input: { id: number; paidAt: string | null }; output: InvoiceDocument }
   /** The printable HTML of an issued document, for the in-app preview. */
@@ -121,11 +120,9 @@ export const IPC_CHANNELS = [
   'products:delete',
   'invoices:list',
   'invoices:get',
-  'invoices:createDraft',
-  'invoices:updateDraft',
-  'invoices:deleteDraft',
-  'invoices:checkDraft',
-  'invoices:issue',
+  'invoices:create',
+  'invoices:update',
+  'invoices:delete',
   'invoices:createCreditNote',
   'invoices:setPaid',
   'invoices:previewHtml',

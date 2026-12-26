@@ -1,10 +1,9 @@
 import { useMemo, useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
-import { PAYMENT_METHODS, draftInputSchema, type DraftInput, type InvoiceDocument, type PaymentMethod } from '@shared/documents'
+import { PAYMENT_METHODS, invoiceInputSchema, type InvoiceDocument, type InvoiceInput, type PaymentMethod } from '@shared/documents'
 import { calcDocument, documentChargesVat, type DocumentTotals, type InvoiceLineInput } from '@shared/invoice-calc'
-import type { MissingMention } from '@shared/mandatory-mentions'
 import { basisPointsToPercent } from '@shared/reports'
-import { ApiError, call, fieldErrors } from '../api'
+import { call, fieldErrors } from '../api'
 import { useAppData } from '../app-data'
 import { money, parsePercent, parseQuantity, percent, quantity } from '../format'
 import { useQuery } from '../hooks'
@@ -14,7 +13,6 @@ import {
   Banner,
   Button,
   Card,
-  ConfirmDialog,
   ErrorBanner,
   Field,
   MoneyInput,
@@ -24,7 +22,7 @@ import {
   ui,
   useToast
 } from '../ui'
-import { TotalsPanel } from './invoice/shared'
+import { DeleteDocumentDialog, TotalsPanel } from './invoice/shared'
 import styles from './invoice/invoice.module.css'
 
 /** One line as typed: quantity and discount stay text until they parse. */
@@ -67,14 +65,20 @@ function translateErrors(errors: Record<string, string>, t: Translate): Record<s
 }
 
 type Props = {
-  /** The draft being edited; absent for a new invoice. */
+  /** The invoice being edited; absent for a new invoice. */
   document?: InvoiceDocument
-  /** Called with the saved or issued document, so the parent can show it. */
+  /** Called with the saved document, so the parent can show it; a new invoice opens its own route otherwise. */
   onSaved?(document: InvoiceDocument): void
+  /** Leaves the editor without saving; the invoice list when absent. */
+  onCancel?(): void
 }
 
-/** New invoice and draft editor (tasks 5.1-5.4). Totals come only from `calcDocument`. */
-export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
+/**
+ * Invoice editor (tasks 5.1-5.4, 2.6): a new invoice or an existing one. Saving checks
+ * every mandatory mention and numbers a new invoice at once. Totals come only from
+ * `calcDocument`.
+ */
+export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX.Element {
   const { t } = useI18n()
   const { navigate } = useRouter()
   const { notify } = useToast()
@@ -93,7 +97,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
   const clients = useQuery('clients:list', {})
   const products = useQuery('products:list', {})
 
-  const [id, setId] = useState<number | null>(document?.id ?? null)
+  const id = document?.id ?? null
   const [clientId, setClientId] = useState<number | null>(document?.clientId ?? null)
   const [operationDate, setOperationDate] = useState(document === undefined ? todayLocal() : (document.operationDate ?? ''))
   const [dueDate, setDueDate] = useState(document?.dueDate ?? '')
@@ -112,9 +116,8 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<unknown>(null)
-  const [mentions, setMentions] = useState<MissingMention[]>([])
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState<'issue' | 'delete' | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const client = clients.data?.find((item) => item.id === clientId) ?? null
   /** No VAT for a flat-rate supplier or a client not subject to VAT; line rates are kept but not applied. */
@@ -156,8 +159,8 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)))
 
   /** The payload, checked with the same zod schema as the main process; `null` with field errors set. */
-  function payload(): DraftInput | null {
-    const data: DraftInput = {
+  function payload(): InvoiceInput | null {
+    const data: InvoiceInput = {
       clientId,
       operationDate: operationDate === '' ? null : operationDate,
       dueDate: dueDate === '' ? null : dueDate,
@@ -170,7 +173,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
         vatRateBp: flatRate ? null : line.vatRateBp
       }))
     }
-    const checked = draftInputSchema.safeParse(data)
+    const checked = invoiceInputSchema.safeParse(data)
     if (checked.success) return data
     const local: Record<string, string> = {}
     for (const issue of checked.error.issues) local[issue.path.join('.')] ??= issue.message
@@ -178,87 +181,33 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
     return null
   }
 
-  /** Create or update the draft; `null` when it was refused (errors are shown). */
-  async function save(): Promise<InvoiceDocument | null> {
+  /**
+   * Create or update the invoice. A refusal (missing mentions, invalid field) is shown
+   * and nothing is saved; a saved invoice opens in the read-only view.
+   */
+  async function save(): Promise<void> {
     setError(null)
-    setMentions([])
     const data = payload()
-    if (data === null) return null
+    if (data === null) return
     setErrors({})
+    setBusy(true)
     try {
-      const saved = id === null ? await call('invoices:createDraft', data) : await call('invoices:updateDraft', { id, data })
-      setId(saved.id)
-      return saved
+      const saved = id === null ? await call('invoices:create', data) : await call('invoices:update', { id, data })
+      notify(t(id === null ? 'editor.created' : 'editor.updated', { number: saved.numberText ?? '' }))
+      if (onSaved !== undefined) onSaved(saved)
+      else navigate({ name: 'invoice', id: saved.id })
     } catch (failure) {
       setErrors(translateErrors(fieldErrors(failure), t))
       setError(failure)
-      return null
-    }
-  }
-
-  /** Show `saved`: the parent re-renders it, or the new invoice opens on its own route. */
-  function show(saved: InvoiceDocument): void {
-    if (onSaved !== undefined) onSaved(saved)
-    else navigate({ name: 'invoice', id: saved.id })
-  }
-
-  async function saveDraft(): Promise<void> {
-    setBusy(true)
-    try {
-      const saved = await save()
-      if (saved === null) return
-      notify(t('editor.saved'))
-      show(saved)
     } finally {
       setBusy(false)
     }
   }
 
-  async function prepareIssue(): Promise<void> {
-    setBusy(true)
-    try {
-      const saved = await save()
-      if (saved === null) return
-      onSaved?.(saved)
-      const missing = await call('invoices:checkDraft', { id: saved.id })
-      if (missing.length > 0) setMentions(missing)
-      else setConfirm('issue')
-    } catch (failure) {
-      setError(failure)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function issue(): Promise<void> {
-    if (id === null) return
-    setBusy(true)
-    try {
-      const issued = await call('invoices:issue', { id })
-      setConfirm(null)
-      notify(t('editor.issued', { number: issued.numberText ?? '' }))
-      show(issued)
-    } catch (failure) {
-      setConfirm(null)
-      setError(failure)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function deleteDraft(): Promise<void> {
-    if (id === null) return
-    setBusy(true)
-    try {
-      await call('invoices:deleteDraft', { id })
-      notify(t('editor.deleted'))
-      navigate({ name: 'invoices' })
-    } catch (failure) {
-      setConfirm(null)
-      setError(failure)
-      setBusy(false)
-    }
-  }
+  const leave = (): void => (onCancel !== undefined ? onCancel() : navigate({ name: 'invoices' }))
+  let title = t('editor.titleNew')
+  if (document?.status === 'draft') title = t('editor.titleDraft')
+  else if (document !== undefined) title = t('editor.titleEdit', { number: document.numberText ?? '' })
 
   const cellError = (path: string): JSX.Element | null =>
     errors[path] === undefined ? null : (
@@ -269,10 +218,7 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
 
   return (
     <div className={ui.stack}>
-      <PageHeader
-        title={id === null ? t('editor.titleNew') : t('editor.titleDraft')}
-        actions={<Button onClick={() => navigate({ name: 'invoices' })}>{t('common.back')}</Button>}
-      />
+      <PageHeader title={title} actions={<Button onClick={leave}>{t('common.back')}</Button>} />
 
       {error !== null ? (
         <ErrorBanner error={error} />
@@ -280,7 +226,6 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
         Object.keys(errors).length > 0 && <Banner tone="error">{t('errors.validation')}</Banner>
       )}
       <ErrorBanner error={clients.error ?? products.error} />
-      {mentions.length > 0 && <ErrorBanner error={new ApiError({ code: 'MISSING_MENTIONS', message: '', mentions })} />}
       {vatNotChargedForClient && <Banner tone="warning">{t('invoices.vatNotChargedWarning')}</Banner>}
 
       <Card title={t('editor.details')}>
@@ -499,38 +444,24 @@ export function InvoiceEditorScreen({ document, onSaved }: Props): JSX.Element {
       </Card>
 
       <div className={styles.actions}>
-        {id !== null && (
-          <Button variant="danger" disabled={busy} onClick={() => setConfirm('delete')}>
+        {document !== undefined && (
+          <Button variant="danger" disabled={busy} onClick={() => setDeleting(true)}>
             {t('editor.delete')}
           </Button>
         )}
-        <Button disabled={busy} onClick={() => void saveDraft()}>
-          {t('editor.saveDraft')}
-        </Button>
-        <Button variant="primary" disabled={busy} onClick={() => void prepareIssue()}>
-          {t('editor.issue')}
+        <Button variant="primary" disabled={busy} onClick={() => void save()}>
+          {t('editor.save')}
         </Button>
       </div>
 
-      {confirm === 'issue' && (
-        <ConfirmDialog
-          title={t('editor.confirmIssueTitle')}
-          message={t('editor.confirmIssueMessage')}
-          confirmLabel={t('editor.issue')}
-          busy={busy}
-          onConfirm={() => void issue()}
-          onCancel={() => setConfirm(null)}
-        />
-      )}
-      {confirm === 'delete' && (
-        <ConfirmDialog
-          title={t('editor.confirmDeleteTitle')}
-          message={t('editor.confirmDeleteMessage')}
-          confirmLabel={t('editor.delete')}
-          danger
-          busy={busy}
-          onConfirm={() => void deleteDraft()}
-          onCancel={() => setConfirm(null)}
+      {deleting && document !== undefined && (
+        <DeleteDocumentDialog
+          doc={document}
+          onCancel={() => setDeleting(false)}
+          onFailed={(failure) => {
+            setDeleting(false)
+            setError(failure)
+          }}
         />
       )}
     </div>
