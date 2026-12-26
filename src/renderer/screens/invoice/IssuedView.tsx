@@ -7,7 +7,7 @@ import { useQuery } from '../../hooks'
 import { useI18n } from '../../i18n'
 import { useRouter } from '../../router'
 import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, ErrorBanner, PageHeader, TextInput, ui, useToast } from '../../ui'
-import { DeleteDocumentDialog, DueDate, KindBadge, StatusBadge, TotalsPanel } from './shared'
+import { DeleteDocumentDialog, KindBadge, StatusBadge, TotalsPanel } from './shared'
 import styles from './invoice.module.css'
 
 /** The printable HTML of the document, shown in a sandboxed frame (no script runs). */
@@ -161,18 +161,8 @@ export function IssuedView({
       <Card>
         <dl className={styles.meta}>
           <div>
-            <dt>{t('invoiceView.operationDate')}</dt>
-            <dd>{doc.operationDate === null ? '—' : date(doc.operationDate)}</dd>
-          </div>
-          <div>
-            <dt>{t('invoiceView.issueDate')}</dt>
-            <dd>{doc.issueDate === null ? '—' : date(doc.issueDate)}</dd>
-          </div>
-          <div>
-            <dt>{t('invoiceView.dueDate')}</dt>
-            <dd>
-              <DueDate doc={doc} />
-            </dd>
+            <dt>{t('invoiceView.date')}</dt>
+            <dd>{doc.date === null ? '—' : date(doc.date)}</dd>
           </div>
           <div>
             <dt>{t('invoiceView.paymentMethod')}</dt>

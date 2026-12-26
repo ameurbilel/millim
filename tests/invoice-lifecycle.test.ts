@@ -48,8 +48,7 @@ let clientId: number
 function invoiceInput(over: Partial<InvoiceInput> = {}): InvoiceInput {
   return {
     clientId,
-    operationDate: '2026-12-19',
-    dueDate: '2027-01-18',
+    date: TODAY,
     paymentMethod: 'transfer',
     lines: CASE_ONE,
     ...over
@@ -74,17 +73,17 @@ describe('createInvoice (task 2.4)', () => {
   it('refuses an invoice before the company profile exists', () => {
     const empty = openDatabase(':memory:', MIGRATIONS_DIR)
     try {
-      expect(() => createInvoice(empty, { ...invoiceInput(), clientId: null }, TODAY)).toThrow(AppError)
+      expect(() => createInvoice(empty, { ...invoiceInput(), clientId: null })).toThrow(AppError)
     } finally {
       empty.close()
     }
   })
 
   it('assigns 2026/0001 with the totals of test case 1 and copies the snapshots', () => {
-    const issued = createInvoice(db, invoiceInput(), TODAY)
+    const issued = createInvoice(db, invoiceInput())
     expect(issued.status).toBe('issued')
     expect(issued.numberText).toBe('2026/0001')
-    expect(issued.issueDate).toBe(TODAY)
+    expect(issued.date).toBe(TODAY)
     expect(issued.isLatestNumber).toBe(true)
     expect(issued.company?.legalName).toBe('Atelier Ben Ali')
     expect(issued.client?.taxId).toBe('0430900X/A/M/000')
@@ -105,7 +104,7 @@ describe('createInvoice (task 2.4)', () => {
 
   it('refuses a real-regime line whose rate is not configured, naming the field', () => {
     try {
-      createInvoice(db, invoiceInput({ lines: [{ ...CASE_ONE[0]!, vatRateBp: 2000 }] }), TODAY)
+      createInvoice(db, invoiceInput({ lines: [{ ...CASE_ONE[0]!, vatRateBp: 2000 }] }))
       expect.unreachable()
     } catch (error) {
       expect(error).toBeInstanceOf(ZodError)
@@ -115,11 +114,11 @@ describe('createInvoice (task 2.4)', () => {
   })
 
   it('refuses an unknown client', () => {
-    expect(() => createInvoice(db, invoiceInput({ clientId: 999 }), TODAY)).toThrow(/no client with id 999/)
+    expect(() => createInvoice(db, invoiceInput({ clientId: 999 }))).toThrow(/no client with id 999/)
   })
 
   it('keeps the saved invoice unchanged when the client or company changes later', () => {
-    const issued = createInvoice(db, invoiceInput(), TODAY)
+    const issued = createInvoice(db, invoiceInput())
     updateClient(db, clientId, { ...CLIENT, name: 'Alfa Renamed', address: 'Elsewhere' })
     saveCompany(db, { ...COMPANY, address: 'New address' })
     const again = getInvoice(db, issued.id)
@@ -129,12 +128,14 @@ describe('createInvoice (task 2.4)', () => {
 
   it('refuses missing mentions, lists them all, writes nothing and consumes no number', () => {
     try {
-      createInvoice(db, invoiceInput({ operationDate: null, lines: [{ ...CASE_ONE[0]!, description: '' }] }), TODAY)
+      createInvoice(db, invoiceInput({ clientId: null, lines: [{ ...CASE_ONE[0]!, description: '' }] }))
       expect.unreachable()
     } catch (error) {
       expect(error).toBeInstanceOf(MissingMentionsError)
       expect((error as MissingMentionsError).mentions.map((mention) => mention.code)).toEqual([
-        'OPERATION_DATE',
+        'CLIENT_NAME',
+        'CLIENT_ADDRESS',
+        'CLIENT_TAX_ID',
         'LINE_DESCRIPTION'
       ])
     }
@@ -144,7 +145,7 @@ describe('createInvoice (task 2.4)', () => {
 
   it('refuses an invoice without client and without lines', () => {
     try {
-      createInvoice(db, invoiceInput({ clientId: null, lines: [] }), TODAY)
+      createInvoice(db, invoiceInput({ clientId: null, lines: [] }))
       expect.unreachable()
     } catch (error) {
       expect((error as MissingMentionsError).mentions.map((mention) => mention.code)).toEqual([
@@ -158,25 +159,33 @@ describe('createInvoice (task 2.4)', () => {
   })
 
   it('numbers gaplessly per year from the issue date, with the configured format', () => {
-    const first = createInvoice(db, invoiceInput(), '2026-12-31')
+    const first = createInvoice(db, invoiceInput({ date: '2026-12-31' }))
     saveNumberFormat(db, { invoicePrefix: 'F-', creditNotePrefix: 'AV-', digits: 3 })
-    const second = createInvoice(db, invoiceInput(), '2026-12-31')
-    const nextYear = createInvoice(db, invoiceInput(), '2027-01-01')
+    const second = createInvoice(db, invoiceInput({ date: '2026-12-31' }))
+    const nextYear = createInvoice(db, invoiceInput({ date: '2027-01-01' }))
     expect([first.numberText, second.numberText, nextYear.numberText]).toEqual(['2026/0001', 'F-2026/002', 'F-2027/001'])
     // A later format change never rewrites an issued number.
     expect(getInvoice(db, first.id)?.numberText).toBe('2026/0001')
   })
 
+  it('takes the number from the year of the chosen date, whatever the order of the dates', () => {
+    createInvoice(db, invoiceInput({ date: '2026-12-10' }))
+    const nextYear = createInvoice(db, invoiceInput({ date: '2027-01-05' }))
+    const earlier = createInvoice(db, invoiceInput({ date: '2026-03-01' }))
+    expect([nextYear.numberText, nextYear.year, nextYear.date]).toEqual(['2027/0001', 2027, '2027-01-05'])
+    expect([earlier.numberText, earlier.date]).toEqual(['2026/0002', '2026-03-01'])
+  })
+
   it('applies the configured stamp duty and withholding at save time', () => {
     saveTaxConfig(db, { ...defaultTaxConfig(), stampDutyMillimes: 1000, withholding: { rateBp: 150, thresholdMillimes: 0 } })
     updateClient(db, clientId, { ...CLIENT, withholdingAgent: true })
-    const issued = createInvoice(db, invoiceInput(), TODAY)
+    const issued = createInvoice(db, invoiceInput())
     expect(issued.amounts).toMatchObject({ stampDuty: 1000, withholding: 7178, netToPay: 478551 + 1000 - 7178 })
   })
 
   it('saves a flat-rate invoice with no VAT: TTC = HT, no line rate', () => {
     saveCompany(db, { ...COMPANY, taxId: '1234567X/N/M/000', vatRegime: 'flat_rate' })
-    const issued = createInvoice(db, invoiceInput(), TODAY)
+    const issued = createInvoice(db, invoiceInput())
     expect(issued.lines.every((line) => line.vatRateBp === null)).toBe(true)
     expect(issued.amounts.totalVat).toBe(0)
     expect(issued.amounts.totalTtc).toBe(409449)
@@ -187,14 +196,15 @@ describe('createInvoice (task 2.4)', () => {
 })
 
 describe('updateInvoice (task 2.6)', () => {
-  it('keeps number, issue date and payment, replaces lines, totals and client, refreshes the snapshots', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+  it('keeps number and payment, replaces date, lines, totals and client, refreshes the snapshots', () => {
+    const invoice = createInvoice(db, invoiceInput())
     setInvoicePaid(db, invoice.id, '2026-12-21')
     const otherId = createClient(db, { ...CLIENT, name: 'Société Beta', taxId: '1111111X/A/M/000' }).id
-    const updated = updateInvoice(db, invoice.id, invoiceInput({ clientId: otherId, lines: [CASE_ONE[1]!] }), '2026-12-28')
+    const updated = updateInvoice(db, invoice.id, invoiceInput({ clientId: otherId, lines: [CASE_ONE[1]!], date: '2026-12-28' }))
     expect(updated.numberText).toBe('2026/0001')
     expect(updated.number).toBe(1)
-    expect(updated.issueDate).toBe(TODAY)
+    expect(updated.year).toBe(2026)
+    expect(updated.date).toBe('2026-12-28')
     expect(updated.paidAt).toBe('2026-12-21')
     expect(updated.lines).toHaveLength(1)
     expect(updated.amounts.totalTtc).toBe(72450 + 5072)
@@ -204,20 +214,20 @@ describe('updateInvoice (task 2.6)', () => {
   })
 
   it('takes the renamed client only when the invoice is updated', () => {
-    const kept = createInvoice(db, invoiceInput(), TODAY)
-    const edited = createInvoice(db, invoiceInput(), TODAY)
+    const kept = createInvoice(db, invoiceInput())
+    const edited = createInvoice(db, invoiceInput())
     updateClient(db, clientId, { ...CLIENT, name: 'Alfa Renamed' })
-    expect(updateInvoice(db, edited.id, invoiceInput(), TODAY).client?.name).toBe('Alfa Renamed')
+    expect(updateInvoice(db, edited.id, invoiceInput()).client?.name).toBe('Alfa Renamed')
     expect(getInvoice(db, kept.id)?.client?.name).toBe('Société Alfa')
   })
 
   it('refuses a credit note and an invoice a credit note cancels, changing nothing', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+    const invoice = createInvoice(db, invoiceInput())
     const credit = createCreditNote(db, invoice.id, TODAY)
     const changed = invoiceInput({ lines: [CASE_ONE[1]!] })
     for (const id of [invoice.id, credit.id]) {
       try {
-        updateInvoice(db, id, changed, TODAY)
+        updateInvoice(db, id, changed)
         expect.unreachable()
       } catch (error) {
         expect((error as AppError).code).toBe('CONFLICT')
@@ -230,13 +240,29 @@ describe('updateInvoice (task 2.6)', () => {
   })
 
   it('refuses missing mentions and leaves the invoice unchanged', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
-    expect(() => updateInvoice(db, invoice.id, invoiceInput({ operationDate: null }), TODAY)).toThrow(MissingMentionsError)
+    const invoice = createInvoice(db, invoiceInput())
+    expect(() => updateInvoice(db, invoice.id, invoiceInput({ lines: [{ ...CASE_ONE[0]!, description: '' }] }))).toThrow(
+      MissingMentionsError
+    )
     expect(getInvoice(db, invoice.id)).toEqual(invoice)
   })
 
+  it('refuses a date in another year, on the date field, and changes nothing', () => {
+    const invoice = createInvoice(db, invoiceInput())
+    try {
+      updateInvoice(db, invoice.id, invoiceInput({ date: '2027-01-02', lines: [CASE_ONE[1]!] }))
+      expect.unreachable()
+    } catch (error) {
+      expect(error).toBeInstanceOf(ZodError)
+      expect((error as ZodError).issues[0]?.path).toEqual(['date'])
+      expect((error as ZodError).issues[0]?.message).toContain('the date must stay in 2026')
+    }
+    expect(getInvoice(db, invoice.id)).toEqual(invoice)
+    expect(sequenceRows()).toEqual([{ kind: 'invoice', year: 2026, last_number: 1 }])
+  })
+
   it('numbers a draft row left by an older version', () => {
-    createInvoice(db, invoiceInput(), TODAY)
+    createInvoice(db, invoiceInput())
     const id = Number(
       db
         .prepare(
@@ -245,25 +271,25 @@ describe('updateInvoice (task 2.6)', () => {
         )
         .run().lastInsertRowid
     )
-    const numbered = updateInvoice(db, id, invoiceInput(), '2026-12-22')
+    const numbered = updateInvoice(db, id, invoiceInput({ date: '2027-01-03' }))
     expect(numbered.status).toBe('issued')
-    expect(numbered.numberText).toBe('2026/0002')
-    expect(numbered.issueDate).toBe('2026-12-22')
+    expect(numbered.numberText).toBe('2027/0001')
+    expect(numbered.date).toBe('2027-01-03')
     expect(numbered.amounts.totalTtc).toBe(478551)
   })
 })
 
 describe('deleteInvoice (task 2.6)', () => {
   function createThree(): number[] {
-    return [1, 2, 3].map(() => createInvoice(db, invoiceInput(), TODAY).id)
+    return [1, 2, 3].map(() => createInvoice(db, invoiceInput()).id)
   }
 
   it('gives the number of the latest invoice back', () => {
-    createInvoice(db, invoiceInput(), TODAY)
-    const second = createInvoice(db, invoiceInput(), TODAY).id
+    createInvoice(db, invoiceInput())
+    const second = createInvoice(db, invoiceInput()).id
     deleteInvoice(db, second)
     expect(getInvoice(db, second)).toBeNull()
-    expect(createInvoice(db, invoiceInput(), TODAY).numberText).toBe('2026/0002')
+    expect(createInvoice(db, invoiceInput()).numberText).toBe('2026/0002')
   })
 
   it('leaves a gap when a number other than the latest is deleted', () => {
@@ -271,18 +297,18 @@ describe('deleteInvoice (task 2.6)', () => {
     deleteInvoice(db, second!)
     expect(getInvoice(db, first!)?.isLatestNumber).toBe(false)
     expect(getInvoice(db, third!)?.isLatestNumber).toBe(true)
-    expect(createInvoice(db, invoiceInput(), TODAY).numberText).toBe('2026/0004')
+    expect(createInvoice(db, invoiceInput()).numberText).toBe('2026/0004')
   })
 
   it('steps back to the highest remaining number when the latest is deleted after a gap', () => {
     const [, second, third] = createThree()
     deleteInvoice(db, second!)
     deleteInvoice(db, third!)
-    expect(createInvoice(db, invoiceInput(), TODAY).numberText).toBe('2026/0002')
+    expect(createInvoice(db, invoiceInput()).numberText).toBe('2026/0002')
   })
 
   it('refuses an invoice a credit note cancels, and deletes it once the credit note is gone', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+    const invoice = createInvoice(db, invoiceInput())
     const credit = createCreditNote(db, invoice.id, TODAY)
     try {
       deleteInvoice(db, invoice.id)
@@ -302,13 +328,13 @@ describe('client not subject to VAT (2.2d)', () => {
 
   it('saves without VAT, and updating to a client subject to VAT brings VAT back', () => {
     const personId = createClient(db, PRIVATE_PERSON).id
-    const saved = createInvoice(db, invoiceInput({ clientId: personId }), TODAY)
+    const saved = createInvoice(db, invoiceInput({ clientId: personId }))
     expect(saved.chargesVat).toBe(false)
     expect(saved.lines.map((line) => line.vatRateBp)).toEqual([null, null, null])
     expect(saved.vatGroups).toEqual([])
     expect([saved.amounts.totalHt, saved.amounts.totalVat, saved.amounts.totalTtc]).toEqual([409449, 0, 409449])
 
-    const switched = updateInvoice(db, saved.id, invoiceInput(), TODAY)
+    const switched = updateInvoice(db, saved.id, invoiceInput())
     expect(switched.chargesVat).toBe(true)
     expect([switched.amounts.totalVat, switched.amounts.totalTtc]).toEqual([69102, 478551])
   })
@@ -316,13 +342,13 @@ describe('client not subject to VAT (2.2d)', () => {
   it('accepts a line without a rate for such a client', () => {
     const personId = createClient(db, PRIVATE_PERSON).id
     const lines = CASE_ONE.map((line) => ({ ...line, vatRateBp: null }))
-    expect(createInvoice(db, invoiceInput({ clientId: personId, lines }), TODAY).amounts.totalTtc).toBe(409449)
+    expect(createInvoice(db, invoiceInput({ clientId: personId, lines })).amounts.totalTtc).toBe(409449)
   })
 
   it('issues without VAT, keeps the stamp duty, and freezes the status in the snapshot', () => {
     saveTaxConfig(db, { ...defaultTaxConfig(), stampDutyMillimes: 1000 })
     const personId = createClient(db, PRIVATE_PERSON).id
-    const issued = createInvoice(db, invoiceInput({ clientId: personId }), TODAY)
+    const issued = createInvoice(db, invoiceInput({ clientId: personId }))
     expect(issued.chargesVat).toBe(false)
     expect(issued.client?.vatRegistered).toBe(false)
     expect(issued.lines.every((line) => line.vatRateBp === null)).toBe(true)
@@ -373,7 +399,7 @@ describe('client not subject to VAT (2.2d)', () => {
 
   it('cancels such an invoice with a credit note that charges no VAT either', () => {
     const personId = createClient(db, PRIVATE_PERSON).id
-    const issued = createInvoice(db, invoiceInput({ clientId: personId }), TODAY)
+    const issued = createInvoice(db, invoiceInput({ clientId: personId }))
     updateClient(db, personId, { ...PRIVATE_PERSON, vatRegistered: true })
     const credit = createCreditNote(db, issued.id, TODAY)
     expect(credit.chargesVat).toBe(false)
@@ -385,7 +411,7 @@ describe('client not subject to VAT (2.2d)', () => {
 describe('createCreditNote (task 2.5)', () => {
   it('cancels the whole invoice: AV-2026/0001, negated lines, totals summing to zero', () => {
     saveTaxConfig(db, { ...defaultTaxConfig(), stampDutyMillimes: 1000 })
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+    const invoice = createInvoice(db, invoiceInput())
     const credit = createCreditNote(db, invoice.id, '2026-12-21')
     expect(credit.kind).toBe('credit_note')
     expect(credit.status).toBe('issued')
@@ -401,7 +427,7 @@ describe('createCreditNote (task 2.5)', () => {
   })
 
   it('keeps the VAT regime of the cancelled invoice when the company changed regime since', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+    const invoice = createInvoice(db, invoiceInput())
     saveCompany(db, { ...COMPANY, taxId: '1234567X/N/M/000', vatRegime: 'flat_rate', address: 'Nouvelle adresse' })
     const credit = createCreditNote(db, invoice.id, TODAY)
     expect(credit.vatRegime).toBe('real')
@@ -410,7 +436,7 @@ describe('createCreditNote (task 2.5)', () => {
   })
 
   it('refuses a second credit note and a credit note of a credit note', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+    const invoice = createInvoice(db, invoiceInput())
     const credit = createCreditNote(db, invoice.id, TODAY)
     expect(() => createCreditNote(db, invoice.id, TODAY)).toThrow(/already cancelled/)
     expect(() => createCreditNote(db, credit.id, TODAY)).toThrow(/only an issued invoice/)
@@ -420,7 +446,7 @@ describe('createCreditNote (task 2.5)', () => {
 
 describe('payment and list (task 7.1)', () => {
   it('marks an issued invoice paid and unpaid, and refuses a credit note or a credited invoice', () => {
-    const invoice = createInvoice(db, invoiceInput(), TODAY)
+    const invoice = createInvoice(db, invoiceInput())
     expect(setInvoicePaid(db, invoice.id, '2026-12-22').paidAt).toBe('2026-12-22')
     expect(setInvoicePaid(db, invoice.id, null).paidAt).toBeNull()
     const credit = createCreditNote(db, invoice.id, TODAY)
@@ -429,11 +455,11 @@ describe('payment and list (task 7.1)', () => {
   })
 
   it('filters by status, year, unpaid and search', () => {
-    const paid = createInvoice(db, invoiceInput(), '2026-12-01')
+    const paid = createInvoice(db, invoiceInput({ date: '2026-12-01' }))
     setInvoicePaid(db, paid.id, '2026-12-02')
-    const credited = createInvoice(db, invoiceInput(), '2026-12-02')
+    const credited = createInvoice(db, invoiceInput({ date: '2026-12-02' }))
     createCreditNote(db, credited.id, '2026-12-03')
-    const open = createInvoice(db, invoiceInput(), '2026-12-04')
+    const open = createInvoice(db, invoiceInput({ date: '2026-12-04' }))
 
     expect(listInvoices(db, { unpaid: true }).map((row) => row.id)).toEqual([open.id])
     expect(listInvoices(db, { status: 'issued', kind: 'credit_note' }).map((row) => row.numberText)).toEqual(['AV-2026/0001'])

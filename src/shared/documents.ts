@@ -52,13 +52,14 @@ const invoiceLineSchema = z.object({
 })
 
 /**
- * What the invoice editor saves. Client, operation date and lines may be missing here:
- * `checkMandatoryMentions` refuses such an invoice on save and lists every gap.
+ * What the invoice editor saves. `date` is the one date of the invoice, chosen by the
+ * user: invoice date and operation date at once, and its year is the year of the
+ * number. Client and lines may be missing here: `checkMandatoryMentions` refuses such
+ * an invoice on save and lists every gap.
  */
 export const invoiceInputSchema = z.object({
   clientId: positiveId.nullable(),
-  operationDate: calendarDate.nullable(),
-  dueDate: calendarDate.nullable(),
+  date: calendarDate,
   paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
   lines: z.array(invoiceLineSchema).max(500, { message: 'an invoice holds at most 500 lines' })
 })
@@ -133,9 +134,8 @@ export type InvoiceDocument = {
   number: number | null
   /** The printed number, fixed at issue time, e.g. `2026/0001`. */
   numberText: string | null
-  operationDate: string | null
-  issueDate: string | null
-  dueDate: string | null
+  /** The invoice date, also its operation date; `null` only on an unnumbered draft without one. */
+  date: string | null
   paymentMethod: PaymentMethod | null
   clientId: number | null
   company: CompanySnapshot | null
@@ -172,9 +172,7 @@ export type InvoiceSummary = {
   kind: DocumentKind
   status: DocumentStatus
   numberText: string | null
-  issueDate: string | null
-  operationDate: string | null
-  dueDate: string | null
+  date: string | null
   clientId: number | null
   clientName: string | null
   totalTtc: number

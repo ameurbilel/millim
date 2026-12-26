@@ -11,9 +11,7 @@ function issuedInvoice(): InvoiceDocument {
     year: 2026,
     number: 1,
     numberText: '2026/0001',
-    operationDate: '2026-12-18',
-    issueDate: '2026-12-20',
-    dueDate: '2027-01-19',
+    date: '2026-12-20',
     paymentMethod: 'transfer',
     clientId: 3,
     company: {
@@ -74,8 +72,9 @@ describe('renderInvoiceHtml', () => {
   it('prints every Article 18 mention of test case 1', () => {
     const page = text(render(issuedInvoice()))
     expect(page).toContain('FACTURE N° 2026/0001')
-    expect(page).toContain("Date de l'opération : 18/12/2026")
-    expect(page).toContain("Date d'émission : 20/12/2026")
+    expect(page).toContain("Date de facture et de l'opération : 20/12/2026")
+    expect(page).not.toContain("Date d'émission")
+    expect(page).not.toContain('échéance')
     expect(page).toContain('Société Carthage Services')
     expect(page).toContain('5 avenue Habib Bourguiba 4000 Sousse')
     expect(page).toContain('Matricule fiscal : 7654321Y/B/M/000')
@@ -101,7 +100,6 @@ describe('renderInvoiceHtml', () => {
     expect(page).toContain('Remise')
     expect(page).toContain('10 %')
     expect(page).toContain('Mode de paiement : Virement')
-    expect(page).toContain("Date d'échéance : 19/01/2027")
     expect(page).toContain('Coordonnées bancaires (RIB) : 08 006 0123456789012 34')
     expect(page).toContain('Atelier Millim SARL')
     expect(page).toContain('12 rue de Marseille 1000 Tunis')

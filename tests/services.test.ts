@@ -43,12 +43,9 @@ function seedIssued(target: Database.Database, issueDate: string, lines: { price
     saveCompany(target, { legalName: 'Atelier', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'real' })
   }
   const client = createClient(target, { type: 'individual', name: 'Client', address: 'Sfax' })
-  return createInvoice(
-    target,
-    {
+  return createInvoice(target, {
     clientId: client.id,
-    operationDate: issueDate,
-    dueDate: null,
+    date: issueDate,
     paymentMethod: null,
     lines: lines.map((line) => ({
       description: 'Service',
@@ -57,9 +54,7 @@ function seedIssued(target: Database.Database, issueDate: string, lines: { price
       discountBp: 0,
       vatRateBp: line.rate
     }))
-    },
-    issueDate
-  ).id
+  }).id
 }
 
 describe('settings repository', () => {

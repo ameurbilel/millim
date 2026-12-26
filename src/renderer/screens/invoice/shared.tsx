@@ -73,31 +73,19 @@ export type Totals = {
 export const currentYear = (): number => Number(todayLocal().slice(0, 4))
 
 /**
- * The current year and every year an invoice of `filter` belongs to (issue year once
- * issued, creation year for a draft), newest first.
+ * The current year and every year an invoice of `filter` belongs to (the year of its
+ * date, creation year for a draft without one), newest first.
  */
 export function useInvoiceYears(filter: InvoiceListFilter): number[] {
   const { data } = useQuery('invoices:list', filter)
   return useMemo(() => {
     const years = new Set([currentYear()])
-    for (const row of data ?? []) years.add(Number((row.issueDate ?? row.createdAt).slice(0, 4)))
+    for (const row of data ?? []) years.add(Number((row.date ?? row.createdAt).slice(0, 4)))
     return [...years].sort((a, b) => b - a)
   }, [data])
 }
 
-type StatusFields = Pick<InvoiceSummary, 'kind' | 'status' | 'paidAt' | 'creditNoteId' | 'dueDate'>
-
-/** An issued invoice still unpaid, not cancelled, whose due date is behind `today`. */
-export function isOverdue(doc: StatusFields, today: string): boolean {
-  return (
-    doc.kind === 'invoice' &&
-    doc.status === 'issued' &&
-    doc.paidAt === null &&
-    doc.creditNoteId === null &&
-    doc.dueDate !== null &&
-    doc.dueDate < today
-  )
-}
+type StatusFields = Pick<InvoiceSummary, 'kind' | 'status' | 'paidAt' | 'creditNoteId'>
 
 /** An issued invoice nobody paid and no credit note cancelled. */
 export const isUnpaid = (doc: StatusFields): boolean =>
@@ -116,20 +104,6 @@ export function StatusBadge({ doc }: { doc: StatusFields }): JSX.Element {
   if (doc.creditNoteId !== null) return <Badge tone="danger">{t('invoices.status.cancelled')}</Badge>
   if (doc.paidAt !== null) return <Badge tone="success">{t('invoices.status.paid', { date: date(doc.paidAt) })}</Badge>
   return <Badge tone="warning">{t('invoices.status.unpaid')}</Badge>
-}
-
-/** The due date, flagged red once it has passed on an unpaid invoice. */
-export function DueDate({ doc }: { doc: StatusFields }): JSX.Element {
-  const { t } = useI18n()
-  if (doc.dueDate === null) return <span className={styles.muted}>—</span>
-  if (isOverdue(doc, todayLocal())) {
-    return (
-      <span title={t('invoices.overdue')}>
-        <Badge tone="danger">{date(doc.dueDate)}</Badge>
-      </span>
-    )
-  }
-  return <span>{date(doc.dueDate)}</span>
 }
 
 /**

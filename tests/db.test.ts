@@ -12,7 +12,7 @@ import {
 } from '../src/main/db'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
-const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql']
+const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql', '005_single_invoice_date.sql']
 const TABLES = [
   'company',
   'client',
@@ -95,10 +95,10 @@ function insertIssued(db: Database.Database, clientId: number, number = 1): numb
         `INSERT INTO invoice (
            kind, status, year, number, number_text, operation_date, issue_date, client_id,
            company_snapshot, client_snapshot, total_ht, total_vat, total_ttc,
-           stamp_duty, withholding, net_to_pay, payment_method, due_date, created_at
+           stamp_duty, withholding, net_to_pay, payment_method, created_at
          ) VALUES ('invoice', 'issued', 2026, @number, @numberText, '2026-12-19', '2026-12-19',
                    @clientId, @company, @client, @total_ht, @total_vat, @total_ttc,
-                   @stamp_duty, @withholding, @net_to_pay, 'cash', '2027-01-18', @now)`
+                   @stamp_duty, @withholding, @net_to_pay, 'cash', @now)`
       )
       .run({
         number,
@@ -174,7 +174,7 @@ describe('openDatabase', () => {
   it('records every migration once, the last one being CURRENT_SCHEMA_VERSION', () => {
     const records = appliedMigrations(open())
     expect(records.map((record) => record.filename)).toEqual(MIGRATION_FILES)
-    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4])
+    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4, 5])
     expect(CURRENT_SCHEMA_VERSION).toBe(records.at(-1)?.id)
   })
 })
@@ -452,25 +452,27 @@ describe('schema constraints', () => {
     ['number', 9],
     ['number_text', '2026/0099'],
     ['year', 2027],
-    ['issue_date', '2026-01-01'],
+    ['issue_date', '2027-01-01'],
+    ['issue_date', '2025-12-31'],
     ['kind', 'credit_note'],
     ['status', 'draft']
-  ])('refuses to change %s on an issued invoice', (column, value) => {
+  ])('refuses to set %s to %s on an issued invoice', (column, value) => {
     const invoiceId = insertIssued(db, clientId)
     expect(() => db.prepare(`UPDATE invoice SET ${column} = ? WHERE id = ?`).run(value, invoiceId)).toThrow(
       /cannot be changed/
     )
   })
 
-  it('lets the content of an issued invoice change, its lines and VAT groups included', () => {
+  it('lets the content of an issued invoice change, its date within its year and its lines and VAT groups included', () => {
     const invoiceId = insertIssued(db, clientId)
     db.prepare(
       `UPDATE invoice SET total_ttc = 1, client_snapshot = '{}', operation_date = '2026-01-01',
-         payment_method = 'cheque' WHERE id = ?`
+         issue_date = '2026-01-01', payment_method = 'cheque' WHERE id = ?`
     ).run(invoiceId)
-    expect(db.prepare('SELECT total_ttc, payment_method FROM invoice WHERE id = ?').get(invoiceId)).toEqual({
+    expect(db.prepare('SELECT total_ttc, payment_method, issue_date FROM invoice WHERE id = ?').get(invoiceId)).toEqual({
       total_ttc: 1,
-      payment_method: 'cheque'
+      payment_method: 'cheque',
+      issue_date: '2026-01-01'
     })
     insertLine(db, invoiceId)
     insertLine(db, invoiceId, 2)

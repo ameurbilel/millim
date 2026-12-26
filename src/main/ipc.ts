@@ -175,11 +175,8 @@ export function createHandlers(): Handlers {
 
     'invoices:list': { input: invoiceListFilterSchema, handle: (input, env) => listInvoices(env.db(), input) },
     'invoices:get': { input: idInput, handle: (input, env) => getInvoice(env.db(), input.id) },
-    'invoices:create': { input: z.unknown(), handle: (input, env) => createInvoice(env.db(), input, env.today()) },
-    'invoices:update': {
-      input: withData,
-      handle: (input, env) => updateInvoice(env.db(), input.id, input.data, env.today())
-    },
+    'invoices:create': { input: z.unknown(), handle: (input, env) => createInvoice(env.db(), input) },
+    'invoices:update': { input: withData, handle: (input, env) => updateInvoice(env.db(), input.id, input.data) },
     'invoices:delete': {
       input: idInput,
       handle: (input, env) => {

@@ -44,8 +44,7 @@ const parseDiscount = (text: string): number | null => (text.trim() === '' ? 0 :
 /** Translated message per field name (last segment of the zod path); the raw message otherwise. */
 const FIELD_MESSAGES: Record<string, string> = {
   clientId: 'editor.errors.client',
-  operationDate: 'editor.errors.date',
-  dueDate: 'editor.errors.date',
+  date: 'editor.errors.date',
   paymentMethod: 'editor.errors.paymentMethod',
   lines: 'editor.errors.lines',
   description: 'editor.errors.description',
@@ -99,8 +98,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
 
   const id = document?.id ?? null
   const [clientId, setClientId] = useState<number | null>(document?.clientId ?? null)
-  const [operationDate, setOperationDate] = useState(document === undefined ? todayLocal() : (document.operationDate ?? ''))
-  const [dueDate, setDueDate] = useState(document?.dueDate ?? '')
+  const [invoiceDate, setInvoiceDate] = useState(document?.date ?? todayLocal())
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(document?.paymentMethod ?? null)
   const [lines, setLines] = useState<LineForm[]>(() =>
     document === undefined || document.lines.length === 0
@@ -162,8 +160,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
   function payload(): InvoiceInput | null {
     const data: InvoiceInput = {
       clientId,
-      operationDate: operationDate === '' ? null : operationDate,
-      dueDate: dueDate === '' ? null : dueDate,
+      date: invoiceDate,
       paymentMethod,
       lines: lines.map((line) => ({
         description: line.description,
@@ -174,6 +171,11 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
       }))
     }
     const checked = invoiceInputSchema.safeParse(data)
+    // A numbered invoice keeps its number, so its date must stay in the number's year.
+    if (checked.success && document?.status === 'issued' && document.year !== null && Number(invoiceDate.slice(0, 4)) !== document.year) {
+      setErrors({ date: t('editor.errors.dateYear', { year: String(document.year), number: document.numberText ?? '' }) })
+      return null
+    }
     if (checked.success) return data
     const local: Record<string, string> = {}
     for (const issue of checked.error.issues) local[issue.path.join('.')] ??= issue.message
@@ -277,14 +279,9 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
               </Select>
             )}
           </Field>
-          <Field label={t('editor.operationDate')} error={errors.operationDate} required>
+          <Field label={t('editor.date')} error={errors.date} hint={t('editor.dateHint')} required>
             {(fieldId, invalid) => (
-              <TextInput id={fieldId} type="date" invalid={invalid} value={operationDate} onChange={(event) => setOperationDate(event.target.value)} />
-            )}
-          </Field>
-          <Field label={t('editor.dueDate')} error={errors.dueDate}>
-            {(fieldId, invalid) => (
-              <TextInput id={fieldId} type="date" invalid={invalid} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+              <TextInput id={fieldId} type="date" invalid={invalid} value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
             )}
           </Field>
         </div>

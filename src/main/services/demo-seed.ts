@@ -88,10 +88,9 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     const clientIds = new Map<string, number>(CLIENTS.map((client) => [client.name, createClient(db, client).id]))
     const products = new Map<string, Product>(PRODUCTS.map((product) => [product.label, createProduct(db, product)]))
 
-    const invoiceOf = (client: string, operationDate: string, paymentMethod: PaymentMethod, lines: DemoLine[]): InvoiceInput => ({
+    const invoiceOf = (client: string, date: string, paymentMethod: PaymentMethod, lines: DemoLine[]): InvoiceInput => ({
       clientId: clientIds.get(client) ?? null,
-      operationDate,
-      dueDate: addDays(operationDate, 30),
+      date,
       paymentMethod,
       lines: lines.map((line) => {
         const product = products.get(line.product)
@@ -111,7 +110,7 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     const followUps: { date: string; run(): void }[] = []
     for (const spec of INVOICES) {
       const date = addDays(today, -spec.daysAgo)
-      const issued = createInvoice(db, invoiceOf(spec.client, date, spec.paymentMethod, spec.lines), date)
+      const issued = createInvoice(db, invoiceOf(spec.client, date, spec.paymentMethod, spec.lines))
       if (spec.paidAfterDays !== undefined) {
         const paidAt = addDays(date, spec.paidAfterDays)
         followUps.push({ date: paidAt, run: () => setInvoicePaid(db, issued.id, paidAt) })
@@ -126,7 +125,7 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     createInvoice(db, invoiceOf('Office Régional du Centre', today, 'transfer', [
       { product: 'Maintenance applicative mensuelle', quantityThousandths: 6000 },
       { product: 'Frais de déplacement', quantityThousandths: 1000 }
-    ]), today)
+    ]))
   })()
   return true
 }

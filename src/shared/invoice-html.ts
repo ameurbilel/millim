@@ -119,12 +119,9 @@ function documentBlock(document: InvoiceDocument, copy: boolean): string {
           document.originalIssueDate === null ? '' : ` du ${formatDateFr(document.originalIssueDate)}`
         }</p>`
       : ''
-  const dates = [
-    document.issueDate === null ? '' : `<dt>Date d'émission :</dt><dd>${formatDateFr(document.issueDate)}</dd>`,
-    document.operationDate === null
-      ? ''
-      : `<dt>Date de l'opération :</dt><dd>${formatDateFr(document.operationDate)}</dd>`
-  ].join('')
+  // One date is both the invoice date and the operation date (Article 18 mention).
+  const dates =
+    document.date === null ? '' : `<dt>Date de facture et de l'opération :</dt><dd>${formatDateFr(document.date)}</dd>`
   return `<div class="doc">
   <h1>${title}</h1>${copy ? '\n  <div class="copy-label">DUPLICATA</div>' : ''}${reference}
   <dl class="dates">${dates}</dl>
@@ -216,9 +213,6 @@ function paymentBlock(document: InvoiceDocument): string {
     document.paymentMethod === null
       ? ''
       : `<p><span class="label">Mode de paiement :</span> ${PAYMENT_LABELS[document.paymentMethod]}</p>`,
-    document.dueDate === null
-      ? ''
-      : `<p><span class="label">Date d'échéance :</span> ${formatDateFr(document.dueDate)}</p>`,
     rib === null ? '' : `<p><span class="label">Coordonnées bancaires (RIB) :</span> ${multiline(rib)}</p>`
   ].join('')
   return items === '' ? '' : `<section class="info">${items}</section>`

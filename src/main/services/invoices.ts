@@ -9,6 +9,7 @@
  */
 
 import type Database from 'better-sqlite3'
+import { z } from 'zod'
 import { isCalendarDate } from '../../shared/dates'
 import { invoiceInputSchema, type InvoiceDocument, type InvoiceFields } from '../../shared/documents'
 import { negateDocumentTotals, type DocumentTotals } from '../../shared/invoice-calc'
@@ -35,23 +36,23 @@ import { peekNextNumber, takeNextNumber } from './sequence'
 const ISSUE = `
   UPDATE invoice
   SET status = 'issued', year = @year, number = @number, number_text = @numberText,
-      issue_date = @issueDate, operation_date = @operationDate, client_id = @clientId,
+      issue_date = @date, operation_date = @date, client_id = @clientId,
       company_snapshot = @companySnapshot, client_snapshot = @clientSnapshot,
       total_ht = @totalHt, total_vat = @totalVat, total_ttc = @totalTtc,
       stamp_duty = @stampDuty, withholding = @withholding, net_to_pay = @netToPay,
-      payment_method = @paymentMethod, due_date = @dueDate
+      payment_method = @paymentMethod
   WHERE id = @id AND status = 'draft'
 `
 
-// Number, year, issue date and kind are left out on purpose: editing never renumbers
-// (`invoice_issued_identity_fixed`, migrations/004_editable_invoices.sql).
+// Number, year and kind are left out on purpose: editing never renumbers, and the date
+// stays in the number's year (`invoice_issued_identity_fixed`, migrations/005).
 const UPDATE_ISSUED = `
   UPDATE invoice
-  SET operation_date = @operationDate, client_id = @clientId,
+  SET issue_date = @date, operation_date = @date, client_id = @clientId,
       company_snapshot = @companySnapshot, client_snapshot = @clientSnapshot,
       total_ht = @totalHt, total_vat = @totalVat, total_ttc = @totalTtc,
       stamp_duty = @stampDuty, withholding = @withholding, net_to_pay = @netToPay,
-      payment_method = @paymentMethod, due_date = @dueDate
+      payment_method = @paymentMethod
   WHERE id = @id AND status = 'issued'
 `
 
@@ -83,7 +84,7 @@ function amountsOf(totals: DocumentTotals): Record<string, number> {
   }
 }
 
-type CheckedContent = InvoiceContent & { client: Client; operationDate: string }
+type CheckedContent = InvoiceContent & { client: Client }
 
 /**
  * Compute `data` and check every Article 18 mention as it would print under
@@ -96,7 +97,7 @@ function checkedContent(db: Database.Database, data: InvoiceFields, numberText: 
   const missing = checkMandatoryMentions(
     {
       invoiceNumber: numberText,
-      operationDate: data.operationDate ?? undefined,
+      operationDate: data.date,
       supplier: { taxId: company.taxId, vatRegime: company.vatRegime },
       client: {
         type: client?.type ?? 'company',
@@ -114,27 +115,29 @@ function checkedContent(db: Database.Database, data: InvoiceFields, numberText: 
     { requireNumber: true, vatRatesBp: getTaxConfig(db).vatRatesBp }
   )
   if (missing.length > 0) throw new MissingMentionsError(missing)
-  // The mentions check passed, so both exist; the guard narrows the types.
-  if (client === null || data.operationDate === null) throw new AppError('CONFLICT', 'the invoice is incomplete')
-  return { ...content, client, operationDate: data.operationDate }
+  // The mentions check passed, so the client exists; the guard narrows the type.
+  if (client === null) throw new AppError('CONFLICT', 'the invoice is incomplete')
+  return { ...content, client }
 }
 
-/** The snapshot, totals and payment columns `ISSUE` and `UPDATE_ISSUED` share. */
+/** The date, snapshot, totals and payment columns `ISSUE` and `UPDATE_ISSUED` share. */
 function storedFields(content: CheckedContent, data: InvoiceFields): Record<string, unknown> {
   return {
-    operationDate: content.operationDate,
+    date: data.date,
     clientId: content.client.id,
     companySnapshot: JSON.stringify(companySnapshot(content.company)),
     clientSnapshot: JSON.stringify(clientSnapshot(content.client)),
     paymentMethod: data.paymentMethod,
-    dueDate: data.dueDate,
     ...content.amounts
   }
 }
 
-/** Number the unnumbered row `id` with `data`, issued on `today`. Runs inside the caller's transaction. */
-function numberRow(db: Database.Database, id: number, kind: DocumentKind, data: InvoiceFields, today: string): void {
-  const year = assertToday(today)
+/**
+ * Number the unnumbered row `id` with `data`: the next number of the year of
+ * `data.date`. Runs inside the caller's transaction.
+ */
+function numberRow(db: Database.Database, id: number, kind: DocumentKind, data: InvoiceFields): void {
+  const year = Number(data.date.slice(0, 4))
   const format = getNumberFormat(db)
   const content = checkedContent(db, data, formatDocumentNumber(kind, year, peekNextNumber(db, kind, year), format))
   const number = takeNextNumber(db, kind, year)
@@ -144,7 +147,6 @@ function numberRow(db: Database.Database, id: number, kind: DocumentKind, data: 
     year,
     number,
     numberText: formatDocumentNumber(kind, year, number, format),
-    issueDate: today,
     ...storedFields(content, data)
   })
 }
@@ -155,18 +157,18 @@ function creditNoteOf(db: Database.Database, id: number): string | null | undefi
 }
 
 /**
- * Save a new invoice issued on `today` (YYYY-MM-DD, the local date): check every
- * Article 18 mention, compute the totals with the live tax config, take the next number
- * of the issue year and copy the company and client into the snapshots.
+ * Save a new invoice dated `date` (the user's choice): check every Article 18 mention,
+ * compute the totals with the live tax config, take the next number of that date's
+ * year and copy the company and client into the snapshots.
  *
  * Throws `ZodError`, `MissingMentionsError` listing every missing mention (nothing is
  * written and no number is consumed), or `AppError` NO_COMPANY / NOT_FOUND.
  */
-export function createInvoice(db: Database.Database, input: unknown, today: string): InvoiceDocument {
+export function createInvoice(db: Database.Database, input: unknown): InvoiceDocument {
   const data = invoiceInputSchema.parse(input)
   const id = db.transaction(() => {
     const newId = insertDraftRow(db, 'invoice', null)
-    numberRow(db, newId, 'invoice', data, today)
+    numberRow(db, newId, 'invoice', data)
     return newId
   })()
   return requireInvoice(db, id)
@@ -174,13 +176,15 @@ export function createInvoice(db: Database.Database, input: unknown, today: stri
 
 /**
  * Replace the content of invoice `id`, paid or not: same checks and computation as
- * `createInvoice`, fresh company and client snapshots, same number, issue date and
- * payment date. An unnumbered draft left by an older version is numbered on `today`.
+ * `createInvoice`, fresh company and client snapshots, same number and payment date.
+ * The date may change within the year of the number. An unnumbered draft left by an
+ * older version is numbered like a new invoice.
  *
- * Throws like `createInvoice`, and `AppError` CONFLICT for a credit note (it mirrors its
- * invoice) or for an invoice a credit note cancels (delete the credit note first).
+ * Throws like `createInvoice`, `ZodError` on `date` for a date outside the number's
+ * year, and `AppError` CONFLICT for a credit note (it mirrors its invoice) or for an
+ * invoice a credit note cancels (delete the credit note first).
  */
-export function updateInvoice(db: Database.Database, id: number, input: unknown, today: string): InvoiceDocument {
+export function updateInvoice(db: Database.Database, id: number, input: unknown): InvoiceDocument {
   const data = invoiceInputSchema.parse(input)
   db.transaction(() => {
     const row = readInvoiceRow(db, id)
@@ -189,8 +193,18 @@ export function updateInvoice(db: Database.Database, id: number, input: unknown,
       throw new AppError('CONFLICT', `credit note ${row.number_text ?? id} mirrors its invoice and cannot be edited`)
     }
     if (row.status === 'draft') {
-      numberRow(db, id, row.kind, data, today)
+      numberRow(db, id, row.kind, data)
       return
+    }
+    if (Number(data.date.slice(0, 4)) !== row.year) {
+      throw new z.ZodError([
+        {
+          code: 'custom',
+          path: ['date'],
+          message: `the date must stay in ${row.year ?? ''}: the invoice is numbered ${row.number_text ?? ''}`,
+          input: data.date
+        }
+      ])
     }
     const credit = creditNoteOf(db, id)
     if (credit !== undefined) {
@@ -295,15 +309,13 @@ export function createCreditNote(db: Database.Database, originalId: number, toda
       year,
       number,
       numberText: formatDocumentNumber('credit_note', year, number, getNumberFormat(db)),
-      issueDate: today,
-      operationDate: today,
+      date: today,
       clientId: original.client_id,
       // Current company details, but the VAT regime of the cancelled invoice: the credit
       // note reverses those exact VAT amounts even if the regime changed since.
       companySnapshot: JSON.stringify({ ...companySnapshot(company), vatRegime: originalRegime }),
       clientSnapshot: original.client_snapshot,
       paymentMethod: null,
-      dueDate: null,
       ...amountsOf(totals)
     })
     return creditId

@@ -8,7 +8,7 @@ import { useQuery } from '../hooks'
 import { useI18n } from '../i18n'
 import { useRouter } from '../router'
 import { Badge, Button, Checkbox, EmptyState, ErrorBanner, Field, PageHeader, Select, TextInput, errorMessage, ui, useToast } from '../ui'
-import { DueDate, KindBadge, StatusBadge, currentYear, isUnpaid, useInvoiceYears } from './invoice/shared'
+import { KindBadge, StatusBadge, currentYear, isUnpaid, useInvoiceYears } from './invoice/shared'
 import styles from './invoice/invoice.module.css'
 
 /** Invoice list with its filters and the "mark as paid" shortcut (task 7.1). */
@@ -129,8 +129,7 @@ export function InvoicesScreen(): JSX.Element {
               <tr>
                 <th>{t('invoices.columns.number')}</th>
                 <th>{t('invoices.columns.client')}</th>
-                <th>{t('invoices.columns.issueDate')}</th>
-                <th>{t('invoices.columns.dueDate')}</th>
+                <th>{t('invoices.columns.date')}</th>
                 <th className={ui.num}>{t('invoices.columns.totalTtc')}</th>
                 <th className={ui.num}>{t('invoices.columns.netToPay')}</th>
                 <th>{t('invoices.columns.status')}</th>
@@ -147,10 +146,7 @@ export function InvoicesScreen(): JSX.Element {
                     </span>
                   </td>
                   <td>{row.clientName ?? <span className={styles.muted}>—</span>}</td>
-                  <td>{row.issueDate === null ? <span className={styles.muted}>—</span> : date(row.issueDate)}</td>
-                  <td>
-                    <DueDate doc={row} />
-                  </td>
+                  <td>{row.date === null ? <span className={styles.muted}>—</span> : date(row.date)}</td>
                   <td className={ui.num}>{money(row.totalTtc)}</td>
                   <td className={ui.num}>{money(row.netToPay)}</td>
                   <td>

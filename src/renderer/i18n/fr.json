@@ -284,7 +284,6 @@
     "empty": "Aucune facture ne correspond à ces filtres.",
     "markPaid": "Marquer payée",
     "markedPaid": "Facture marquée comme payée.",
-    "overdue": "Échéance dépassée",
     "kind": {
       "invoice": "Facture",
       "credit_note": "Avoir"
@@ -310,8 +309,7 @@
     "columns": {
       "number": "Numéro",
       "client": "Client",
-      "issueDate": "Date d’émission",
-      "dueDate": "Échéance",
+      "date": "Date",
       "totalTtc": "Total TTC",
       "netToPay": "Net à payer",
       "status": "Statut"
@@ -341,8 +339,8 @@
     "withholdingAgentHint": "Ce client effectue une retenue à la source.",
     "paymentMethod": "Mode de paiement",
     "notSpecified": "Non précisé",
-    "operationDate": "Date de l’opération",
-    "dueDate": "Date d’échéance",
+    "date": "Date de la facture",
+    "dateHint": "C’est aussi la date de l’opération ; son année est celle du numéro.",
     "lines": "Lignes",
     "columns": {
       "description": "Désignation",
@@ -366,6 +364,7 @@
     "errors": {
       "client": "Client invalide.",
       "date": "Date invalide.",
+      "dateYear": "La date doit rester en {year} : la facture porte le numéro {number}.",
       "paymentMethod": "Mode de paiement invalide.",
       "lines": "Une facture compte au plus 500 lignes.",
       "description": "Désignation invalide.",
@@ -384,9 +383,7 @@
     "exportPdf": "Exporter en PDF",
     "exported": "PDF enregistré : {path}",
     "duplicate": "Duplicata",
-    "operationDate": "Date de l’opération",
-    "issueDate": "Date d’émission",
-    "dueDate": "Échéance",
+    "date": "Date de facture et de l’opération",
     "paymentMethod": "Mode de paiement",
     "payment": "Paiement",
     "paidOn": "Date du paiement",

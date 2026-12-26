@@ -50,7 +50,6 @@ export type InvoiceRow = {
   withholding: number
   net_to_pay: number
   payment_method: PaymentMethod | null
-  due_date: string | null
   original_invoice_id: number | null
   paid_at: string | null
   created_at: string
@@ -76,9 +75,7 @@ type SummaryRow = {
   kind: DocumentKind
   status: 'draft' | 'issued'
   number_text: string | null
-  issue_date: string | null
-  operation_date: string | null
-  due_date: string | null
+  date: string | null
   client_id: number | null
   client_name: string | null
   total_ttc: number
@@ -121,7 +118,7 @@ const INSERT_GROUP = `
 
 // The list query is assembled from these fixed fragments only; every value is bound.
 const SELECT_SUMMARIES = `
-  SELECT i.id, i.kind, i.status, i.number_text, i.issue_date, i.operation_date, i.due_date,
+  SELECT i.id, i.kind, i.status, i.number_text, COALESCE(i.issue_date, i.operation_date) AS date,
          i.client_id, COALESCE(json_extract(i.client_snapshot, '$.name'), c.name) AS client_name,
          i.total_ttc, i.net_to_pay, i.paid_at, cn.id AS credit_note_id, i.original_invoice_id,
          i.created_at
@@ -354,9 +351,7 @@ export function getInvoice(db: Database.Database, id: number): InvoiceDocument |
     year: row.year,
     number: row.number,
     numberText: row.number_text,
-    operationDate: row.operation_date,
-    issueDate: row.issue_date,
-    dueDate: row.due_date,
+    date: row.issue_date ?? row.operation_date,
     paymentMethod: row.payment_method,
     clientId: row.client_id,
     company,
@@ -417,9 +412,7 @@ export function listInvoices(db: Database.Database, input: unknown = {}): Invoic
     kind: row.kind,
     status: row.status,
     numberText: row.number_text,
-    issueDate: row.issue_date,
-    operationDate: row.operation_date,
-    dueDate: row.due_date,
+    date: row.date,
     clientId: row.client_id,
     clientName: row.client_name,
     totalTtc: row.total_ttc,

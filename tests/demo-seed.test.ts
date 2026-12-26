@@ -28,7 +28,7 @@ describe('seedDemoData', () => {
 
     const issued = listInvoices(db, { status: 'issued', kind: 'invoice' })
     // Numbers are gapless and follow the issue dates.
-    const byDate = [...issued].sort((a, b) => (a.issueDate ?? '').localeCompare(b.issueDate ?? ''))
+    const byDate = [...issued].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
     expect(byDate.map((row) => row.numberText)).toEqual([
       '2026/0001', '2026/0002', '2026/0003', '2026/0004', '2026/0005', '2026/0006', '2026/0007', '2026/0008', '2026/0009'
     ])
@@ -41,7 +41,7 @@ describe('seedDemoData', () => {
 
     expect(listInvoices(db)).toHaveLength(10)
     expect(listInvoices(db, { status: 'draft' })).toEqual([])
-    const today = issued.filter((row) => row.issueDate === '2026-12-20')
+    const today = issued.filter((row) => row.date === '2026-12-20')
     expect(today.map((row) => row.clientName)).toEqual(['Office Régional du Centre'])
   })
 

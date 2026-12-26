@@ -61,7 +61,7 @@ describe('IPC dispatch (task 3.1)', () => {
       ok: true,
       data: { version: '0.0.0-test', databasePath: ':memory:', demo: false }
     })
-    expect(await dispatch(handlers, 'invoices:create', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)).toMatchObject({
+    expect(await dispatch(handlers, 'invoices:create', { clientId: null, date: '2026-12-20', paymentMethod: null, lines: [] }, env)).toMatchObject({
       ok: false,
       error: { code: 'NO_COMPANY' }
     })
@@ -69,7 +69,7 @@ describe('IPC dispatch (task 3.1)', () => {
 
   it('reports the missing mentions of an invoice refused at save', async () => {
     await dispatch(handlers, 'company:save', { legalName: 'A', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'real' }, env)
-    const result = await dispatch(handlers, 'invoices:create', { clientId: null, operationDate: null, dueDate: null, paymentMethod: null, lines: [] }, env)
+    const result = await dispatch(handlers, 'invoices:create', { clientId: null, date: '2026-12-20', paymentMethod: null, lines: [] }, env)
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.error.code).toBe('MISSING_MENTIONS')
