@@ -7,6 +7,7 @@ import { I18nProvider } from './i18n'
 import { Layout } from './Layout'
 import { RouterProvider, useRouter } from './router'
 import { ClientsScreen } from './screens/ClientsScreen'
+import { DashboardScreen } from './screens/DashboardScreen'
 import { DeliveryNoteScreen } from './screens/DeliveryNoteScreen'
 import { DeliveryNotesScreen } from './screens/DeliveryNotesScreen'
 import { FirstRunScreen } from './screens/FirstRunScreen'
@@ -20,6 +21,8 @@ import { ToastProvider } from './ui'
 function Screen(): JSX.Element {
   const { route } = useRouter()
   switch (route.name) {
+    case 'dashboard':
+      return <DashboardScreen />
     case 'invoices':
       return <InvoicesScreen />
     case 'newInvoice':

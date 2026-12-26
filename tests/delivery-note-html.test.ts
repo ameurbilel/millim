@@ -49,7 +49,7 @@ const text = (html: string): string =>
     .replace(/\s+/g, ' ')
 
 describe('renderDeliveryNoteHtml', () => {
-  it('prints the mentions of CTVA art. 18 § III-3, the invoice number and the receipt box', () => {
+  it('prints the mentions of CTVA art. 18 § III-3 and nothing else', () => {
     const page = text(renderDeliveryNoteHtml(deliveryNote(), { copy: false, logoDataUrl: null }))
     expect(page).toContain('BON DE LIVRAISON N° BL-2026/0001')
     expect(page).toContain('Date : 20/12/2026')
@@ -61,7 +61,7 @@ describe('renderDeliveryNoteHtml', () => {
     expect(page).toContain('1 Chaises &lt;bois&gt; 4')
     expect(page).toContain('2 Câble 2,5')
     expect(page).not.toContain('Facture')
-    expect(page).toContain('Reçu conforme Date : Signature et cachet du destinataire')
+    expect(page).not.toContain('Reçu conforme')
     expect(page).not.toContain('DUPLICATA')
   })
 

@@ -61,6 +61,7 @@ import {
   setInvoicePaid,
   updateInvoice
 } from './services/invoices'
+import { dashboardSummary } from './services/dashboard'
 import { readLogoDataUrl } from './services/logo'
 
 export type FileFilter = { name: string; extensions: string[] }
@@ -190,6 +191,8 @@ export function createHandlers(): Handlers {
         return null
       }
     },
+
+    'dashboard:summary': { input: none, handle: (_input, env) => dashboardSummary(env.db(), env.today()) },
 
     'invoices:list': { input: invoiceListFilterSchema, handle: (input, env) => listInvoices(env.db(), input) },
     'invoices:get': { input: idInput, handle: (input, env) => getInvoice(env.db(), input.id) },

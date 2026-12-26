@@ -5,12 +5,27 @@
     "demo": "نسخة تجريبية — بيانات وهمية"
   },
   "nav": {
+    "dashboard": "لوحة القيادة",
     "invoices": "الفواتير",
     "deliveryNotes": "وصولات التسليم",
     "clients": "الحرفاء",
     "products": "المنتجات",
     "settings": "الإعدادات",
     "language": "اللغة"
+  },
+  "dashboard": {
+    "title": "لوحة القيادة",
+    "revenueMonth": "رقم المعاملات للشهر",
+    "revenueYear": "رقم المعاملات {year}",
+    "revenueHint": "دون اعتبار الأداء على القيمة المضافة، بعد طرح الفواتير التعديلية",
+    "invoices": "فواتير {year}",
+    "deliveryNotes": "وصولات التسليم {year}",
+    "unpaid": "فواتير غير مدفوعة",
+    "unpaidAmount": "{amount} للاستخلاص",
+    "recent": "آخر الفواتير",
+    "oldestUnpaid": "أقدم الفواتير غير المدفوعة",
+    "noInvoices": "لا توجد أي فاتورة حاليًا.",
+    "noUnpaid": "لا توجد فاتورة غير مدفوعة."
   },
   "common": {
     "save": "حفظ",

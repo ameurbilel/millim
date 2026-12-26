@@ -16,6 +16,7 @@ import type {
   InvoiceListFilter,
   InvoiceSummary
 } from './documents'
+import type { DashboardSummary } from './dashboard'
 import type { MissingMention } from './mandatory-mentions'
 import type { NumberFormat } from './numbering'
 import type {
@@ -72,6 +73,9 @@ export type IpcContract = {
   'products:update': { input: { id: number; data: ProductInput }; output: Product }
   'products:delete': { input: IdInput; output: null }
 
+  /** Figures and short lists of the dashboard, as of today. */
+  'dashboard:summary': { input: void; output: DashboardSummary }
+
   'invoices:list': { input: InvoiceListFilter; output: InvoiceSummary[] }
   'invoices:get': { input: IdInput; output: InvoiceDocument | null }
   /** Checks every mention, numbers and saves; refused with MISSING_MENTIONS otherwise. */
@@ -126,6 +130,7 @@ export const IPC_CHANNELS = [
   'products:create',
   'products:update',
   'products:delete',
+  'dashboard:summary',
   'invoices:list',
   'invoices:get',
   'invoices:create',

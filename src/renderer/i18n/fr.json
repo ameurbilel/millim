@@ -5,12 +5,27 @@
     "demo": "Version de démonstration — données fictives"
   },
   "nav": {
+    "dashboard": "Tableau de bord",
     "invoices": "Factures",
     "deliveryNotes": "Bons de livraison",
     "clients": "Clients",
     "products": "Produits",
     "settings": "Paramètres",
     "language": "Langue"
+  },
+  "dashboard": {
+    "title": "Tableau de bord",
+    "revenueMonth": "Chiffre d’affaires du mois",
+    "revenueYear": "Chiffre d’affaires {year}",
+    "revenueHint": "Hors TVA, avoirs déduits",
+    "invoices": "Factures {year}",
+    "deliveryNotes": "Bons de livraison {year}",
+    "unpaid": "Factures impayées",
+    "unpaidAmount": "{amount} à encaisser",
+    "recent": "Dernières factures",
+    "oldestUnpaid": "Impayées les plus anciennes",
+    "noInvoices": "Aucune facture pour l’instant.",
+    "noUnpaid": "Aucune facture impayée."
   },
   "common": {
     "save": "Enregistrer",

@@ -6,7 +6,7 @@
  * CTVA art. 18 § III-3: the note stands in for the invoice during transport with its
  * date, the names and addresses of the supplier and of the client, and the nature and
  * quantity of the goods. It is not valued: no price, no VAT, no total, no net to pay
- * and no stamp duty are printed. The client signs the "Reçu conforme" box on delivery.
+ * and no stamp duty are printed.
  */
 
 import { formatDateFr } from './dates'
@@ -15,11 +15,8 @@ import { clientBlock, escapeHtml, multiline, quantity, STYLE, supplierBlock } fr
 
 export type DeliveryNoteHtmlOptions = { copy: boolean; logoDataUrl: string | null }
 
-const RECEIPT_STYLE = `
-.receipt { margin-block-start: 10mm; margin-inline-start: auto; inline-size: 50%; padding: 3mm 4mm; border: 0.8pt solid #000; break-inside: avoid }
-.receipt h2 { margin: 0 0 2mm; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 1pt; color: #333 }
-.receipt p { margin: 0 0 2mm }
-.signature { block-size: 22mm }
+// The designation column takes the spare width, so N° and Quantité stay narrow.
+const NOTE_STYLE = `
 .lines th:nth-child(2), .lines td:nth-child(2) { inline-size: 100% }
 `
 
@@ -45,7 +42,7 @@ export function renderDeliveryNoteHtml(note: DeliveryNote, options: DeliveryNote
 <head>
 <meta charset="utf-8">
 <title>Bon de livraison N° ${number}</title>
-<style>${STYLE}${RECEIPT_STYLE}</style>
+<style>${STYLE}${NOTE_STYLE}</style>
 </head>
 <body>
 ${options.copy ? '<div class="watermark" aria-hidden="true"><span>DUPLICATA</span></div>\n' : ''}<footer class="footer">${escapeHtml(note.company.legalName)} · Matricule fiscal ${escapeHtml(note.company.taxId)}</footer>
@@ -59,12 +56,6 @@ ${supplierBlock(note.company, options.logoDataUrl)}
 </header>
 ${clientBlock(note.client)}
 ${linesTable(note)}
-<section class="receipt">
-  <h2>Reçu conforme</h2>
-  <p>Date :</p>
-  <p>Signature et cachet du destinataire :</p>
-  <div class="signature"></div>
-</section>
 </main>
 </body>
 </html>

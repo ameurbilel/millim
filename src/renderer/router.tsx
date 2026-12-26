@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState, type JSX, type ReactNode 
 
 /** Every screen of the app. No router library: the app has one window and no URLs. */
 export type Route =
+  | { name: 'dashboard' }
   | { name: 'invoices' }
   | { name: 'invoice'; id: number }
   | { name: 'newInvoice' }
@@ -17,7 +18,7 @@ type RouterValue = { route: Route; navigate(route: Route): void }
 const RouterContext = createContext<RouterValue | null>(null)
 
 export function RouterProvider({ children }: { children: ReactNode }): JSX.Element {
-  const [route, setRoute] = useState<Route>({ name: 'invoices' })
+  const [route, setRoute] = useState<Route>({ name: 'dashboard' })
   const value = useMemo(() => ({ route, navigate: setRoute }), [route])
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>
 }

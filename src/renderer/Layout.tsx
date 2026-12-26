@@ -7,6 +7,7 @@ import { useRouter, type Route } from './router'
 import styles from './Layout.module.css'
 
 const NAV: { route: Route['name']; key: string }[] = [
+  { route: 'dashboard', key: 'nav.dashboard' },
   { route: 'invoices', key: 'nav.invoices' },
   { route: 'deliveryNotes', key: 'nav.deliveryNotes' },
   { route: 'clients', key: 'nav.clients' },
@@ -16,6 +17,7 @@ const NAV: { route: Route['name']; key: string }[] = [
 
 /** Invoice screens belong to the "Invoices" entry of the sidebar, delivery-note screens to theirs. */
 const SECTION: Record<Route['name'], Route['name']> = {
+  dashboard: 'dashboard',
   invoices: 'invoices',
   invoice: 'invoices',
   newInvoice: 'invoices',
