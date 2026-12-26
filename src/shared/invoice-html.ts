@@ -119,9 +119,8 @@ function documentBlock(document: InvoiceDocument, copy: boolean): string {
           document.originalIssueDate === null ? '' : ` du ${formatDateFr(document.originalIssueDate)}`
         }</p>`
       : ''
-  // One date is both the invoice date and the operation date (Article 18 mention).
-  const dates =
-    document.date === null ? '' : `<dt>Date de facture et de l'opération :</dt><dd>${formatDateFr(document.date)}</dd>`
+  // One date is both the invoice date and the operation date (human decision: labelled "Date").
+  const dates = document.date === null ? '' : `<dt>Date :</dt><dd>${formatDateFr(document.date)}</dd>`
   return `<div class="doc">
   <h1>${title}</h1>${copy ? '\n  <div class="copy-label">DUPLICATA</div>' : ''}${reference}
   <dl class="dates">${dates}</dl>
@@ -221,10 +220,9 @@ function paymentBlock(document: InvoiceDocument): string {
 export function renderInvoiceHtml(document: InvoiceDocument, options: InvoiceHtmlOptions): string {
   const creditNote = document.kind === 'credit_note'
   const noVat = !document.chargesVat
-  const noVatNote =
-    document.vatRegime === 'flat_rate'
-      ? 'Fournisseur soumis au régime forfaitaire : TVA non facturée.'
-      : 'Client non assujetti à la TVA : TVA non facturée.'
+  // Only the flat-rate supplier is explained on the page; a client not subject to VAT
+  // gets no note (human decision), the app warns instead.
+  const flatRateNote = document.vatRegime === 'flat_rate'
   const showDiscount = document.lines.some((line) => line.discountBp !== 0)
   const title = `${creditNote ? 'Avoir' : 'Facture'} N° ${document.numberText ?? ''}`
   // A credit note's amounts are negative; its title already says it is a credit.
@@ -258,7 +256,7 @@ ${totalsTable(document, noVat)}
 </div>
 <p class="words">${wordsIntro} <strong>${numberToFrenchWords(Math.abs(document.amounts.netToPay))}</strong></p>
 ${paymentBlock(document)}
-${noVat ? `<p class="note">${noVatNote}</p>` : ''}
+${flatRateNote ? '<p class="note">Fournisseur soumis au régime forfaitaire : TVA non facturée.</p>' : ''}
 </main>
 </body>
 </html>

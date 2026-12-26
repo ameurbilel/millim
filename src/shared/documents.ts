@@ -6,7 +6,7 @@
 
 import { z } from 'zod'
 import { isCalendarDate } from './dates'
-import type { DocumentKind } from './numbering'
+import { MAX_YEAR, MIN_YEAR, type DocumentKind } from './numbering'
 import type { ClientType, CompanyFields } from './schemas'
 import type { VatGroup } from './invoice-calc'
 import type { VatRegime } from './tax-rules'
@@ -21,6 +21,15 @@ export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number]
 const calendarDate = z.string().refine((value) => isCalendarDate(value), {
   message: 'date must be a real calendar date written YYYY-MM-DD'
 })
+
+/** The invoice date: its year becomes the year of the number, so it must be a numbering year. */
+const invoiceDate = calendarDate.refine(
+  (value) => {
+    const year = Number(value.slice(0, 4))
+    return year >= MIN_YEAR && year <= MAX_YEAR
+  },
+  { message: `the invoice date must be in a year between ${MIN_YEAR} and ${MAX_YEAR}` }
+)
 
 const positiveId = z.number().refine((value) => Number.isSafeInteger(value) && value > 0, {
   message: 'id must be a positive whole number'
@@ -59,7 +68,7 @@ const invoiceLineSchema = z.object({
  */
 export const invoiceInputSchema = z.object({
   clientId: positiveId.nullable(),
-  date: calendarDate,
+  date: invoiceDate,
   paymentMethod: z.enum(PAYMENT_METHODS).nullable(),
   lines: z.array(invoiceLineSchema).max(500, { message: 'an invoice holds at most 500 lines' })
 })

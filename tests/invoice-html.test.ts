@@ -72,7 +72,7 @@ describe('renderInvoiceHtml', () => {
   it('prints every Article 18 mention of test case 1', () => {
     const page = text(render(issuedInvoice()))
     expect(page).toContain('FACTURE N° 2026/0001')
-    expect(page).toContain("Date de facture et de l'opération : 20/12/2026")
+    expect(page).toContain('Date : 20/12/2026')
     expect(page).not.toContain("Date d'émission")
     expect(page).not.toContain('échéance')
     expect(page).toContain('Société Carthage Services')
@@ -174,7 +174,7 @@ describe('renderInvoiceHtml', () => {
     expect(page).toContain('NET À PAYER 409,449 TND')
   })
 
-  it('prints no VAT for a client not subject to VAT, and says why', () => {
+  it('prints no VAT for a client not subject to VAT, without a note', () => {
     const document = issuedInvoice()
     if (document.client === null) throw new Error('the fixture has a client')
     document.client = { ...document.client, vatRegistered: false }
@@ -186,8 +186,8 @@ describe('renderInvoiceHtml', () => {
     expect(page).not.toContain('Récapitulatif TVA')
     expect(page).not.toContain('Total TTC')
     expect(page).not.toContain('19 %')
-    expect(page).toContain('Client non assujetti à la TVA : TVA non facturée.')
-    expect(page).not.toContain('régime forfaitaire')
+    expect(page).not.toContain('non facturée')
+    expect(page).not.toContain('non assujetti')
     expect(page).toContain('Timbre fiscal 1,000 TND')
     expect(page).toContain('NET À PAYER 410,449 TND')
   })

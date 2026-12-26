@@ -339,7 +339,7 @@
     "withholdingAgentHint": "Ce client effectue une retenue à la source.",
     "paymentMethod": "Mode de paiement",
     "notSpecified": "Non précisé",
-    "date": "Date de la facture",
+    "date": "Date",
     "dateHint": "C’est aussi la date de l’opération ; son année est celle du numéro.",
     "lines": "Lignes",
     "columns": {
@@ -383,7 +383,7 @@
     "exportPdf": "Exporter en PDF",
     "exported": "PDF enregistré : {path}",
     "duplicate": "Duplicata",
-    "date": "Date de facture et de l’opération",
+    "date": "Date",
     "paymentMethod": "Mode de paiement",
     "payment": "Paiement",
     "paidOn": "Date du paiement",

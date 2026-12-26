@@ -339,7 +339,7 @@
     "withholdingAgentHint": "هذا الحريف يقوم بالخصم من المورد.",
     "paymentMethod": "طريقة الدفع",
     "notSpecified": "غير محددة",
-    "date": "تاريخ الفاتورة",
+    "date": "التاريخ",
     "dateHint": "هو أيضًا تاريخ العملية، وسنته هي سنة الرقم.",
     "lines": "الأسطر",
     "columns": {
@@ -383,7 +383,7 @@
     "exportPdf": "تصدير بصيغة PDF",
     "exported": "تم حفظ ملف PDF: {path}",
     "duplicate": "نظير",
-    "date": "تاريخ الفاتورة والعملية",
+    "date": "التاريخ",
     "paymentMethod": "طريقة الدفع",
     "payment": "الدفع",
     "paidOn": "تاريخ الدفع",

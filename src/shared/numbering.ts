@@ -31,8 +31,8 @@ export const DEFAULT_NUMBER_FORMAT: NumberFormat = {
 }
 
 /** Outside this range a year is a typo, and it would open a sequence row nobody lists. */
-const MIN_YEAR = 2000
-const MAX_YEAR = 9999
+export const MIN_YEAR = 2000
+export const MAX_YEAR = 9999
 
 const KIND_NAMES = KINDS.join(', ')
 

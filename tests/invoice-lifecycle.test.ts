@@ -261,6 +261,18 @@ describe('updateInvoice (task 2.6)', () => {
     expect(sequenceRows()).toEqual([{ kind: 'invoice', year: 2026, last_number: 1 }])
   })
 
+  it.each(['1999-12-31', '0206-03-01'])('refuses date %s outside the numbering years, on the date field', (date) => {
+    try {
+      createInvoice(db, invoiceInput({ date }))
+      expect.unreachable()
+    } catch (error) {
+      expect(error).toBeInstanceOf(ZodError)
+      expect((error as ZodError).issues[0]?.path).toEqual(['date'])
+    }
+    expect(listInvoices(db)).toEqual([])
+    expect(sequenceRows()).toEqual([])
+  })
+
   it('numbers a draft row left by an older version', () => {
     createInvoice(db, invoiceInput())
     const id = Number(
