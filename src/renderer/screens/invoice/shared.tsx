@@ -111,7 +111,16 @@ export function StatusBadge({ doc }: { doc: StatusFields }): JSX.Element {
  * apply, task 5.4) and the net to pay. Every figure comes from `calcDocument` or from
  * the stored amounts: nothing is added up here. `null` shows dashes.
  */
-export function TotalsPanel({ totals, noVat }: { totals: Totals | null; noVat: boolean }): JSX.Element {
+export function TotalsPanel({
+  totals,
+  noVat,
+  withoutHt = false
+}: {
+  totals: Totals | null
+  noVat: boolean
+  /** Client not subject to VAT: the total is labelled without "HT". */
+  withoutHt?: boolean
+}): JSX.Element {
   const { t } = useI18n()
   const show = (value: number): string => (totals === null ? '—' : money(value))
   return (
@@ -137,7 +146,7 @@ export function TotalsPanel({ totals, noVat }: { totals: Totals | null; noVat: b
         </table>
       )}
       <dl className={styles.totalRows}>
-        <dt>{t('invoices.totals.totalHt')}</dt>
+        <dt>{withoutHt ? t('invoices.noVatLabels.total') : t('invoices.totals.totalHt')}</dt>
         <dd>{show(totals?.totalHt ?? 0)}</dd>
         {noVat ? (
           <>

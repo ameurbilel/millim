@@ -282,10 +282,10 @@ export function IssuedView({
                 <th>{t('invoiceView.columns.position')}</th>
                 <th>{t('invoiceView.columns.description')}</th>
                 <th className={ui.num}>{t('invoiceView.columns.quantity')}</th>
-                <th className={ui.num}>{t('invoiceView.columns.unitPrice')}</th>
+                <th className={ui.num}>{vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('invoiceView.columns.unitPrice')}</th>
                 <th className={ui.num}>{t('invoiceView.columns.discount')}</th>
                 <th className={ui.num}>{t('invoiceView.columns.vatRate')}</th>
-                <th className={ui.num}>{t('invoiceView.columns.total')}</th>
+                <th className={ui.num}>{vatNotChargedForClient ? t('invoices.noVatLabels.total') : t('invoiceView.columns.total')}</th>
               </tr>
             </thead>
             <tbody>
@@ -305,7 +305,7 @@ export function IssuedView({
         </div>
         <div className={styles.linesFooter}>
           <span />
-          <TotalsPanel totals={{ ...doc.amounts, vatGroups: doc.vatGroups }} noVat={!doc.chargesVat} />
+          <TotalsPanel totals={{ ...doc.amounts, vatGroups: doc.vatGroups }} noVat={!doc.chargesVat} withoutHt={vatNotChargedForClient} />
         </div>
       </Card>
 

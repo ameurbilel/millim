@@ -295,10 +295,10 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
               <tr>
                 <th>{t('editor.columns.description')}</th>
                 <th className={ui.num}>{t('editor.columns.quantity')}</th>
-                <th className={ui.num}>{t('editor.columns.unitPrice')}</th>
+                <th className={ui.num}>{vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('editor.columns.unitPrice')}</th>
                 <th className={ui.num}>{t('editor.columns.discount')}</th>
                 <th>{t('editor.columns.vatRate')}</th>
-                <th className={ui.num}>{t('editor.columns.total')}</th>
+                <th className={ui.num}>{vatNotChargedForClient ? t('invoices.noVatLabels.total') : t('editor.columns.total')}</th>
                 <th>
                   <span className={styles.muted}>{t('common.actions')}</span>
                 </th>
@@ -363,7 +363,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
                     </td>
                     <td className={styles.price}>
                       <MoneyInput
-                        aria-label={t('editor.columns.unitPrice')}
+                        aria-label={vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('editor.columns.unitPrice')}
                         value={line.unitPrice}
                         invalid={errors[`${path}.unitPriceMillimes`] !== undefined}
                         onChange={(unitPrice) => updateLine(line.key, { unitPrice })}
@@ -434,7 +434,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel }: Props): JSX
         <div className={styles.linesFooter}>
           <Button onClick={() => setLines((current) => [...current, blankLine()])}>{t('editor.addLine')}</Button>
           <div className={ui.stack}>
-            <TotalsPanel totals={calc?.totals ?? null} noVat={!chargesVat} />
+            <TotalsPanel totals={calc?.totals ?? null} noVat={!chargesVat} withoutHt={vatNotChargedForClient} />
             {calc?.partial === true && <span className={styles.muted}>{t('editor.partialTotals')}</span>}
           </div>
         </div>

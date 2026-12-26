@@ -280,6 +280,10 @@
     "deleteGap": "Le document {number} et toutes ses lignes seront supprimés définitivement. Son numéro ne sera pas réutilisé et manquera dans la numérotation, qui doit être continue. Pour annuler une facture déjà remise au client, préférez un avoir.",
     "deleteDraft": "Le brouillon et toutes ses lignes seront supprimés définitivement.",
     "deleted": "Document supprimé.",
+    "noVatLabels": {
+      "unitPrice": "Prix unitaire",
+      "total": "Total"
+    },
     "new": "Nouvelle facture",
     "empty": "Aucune facture ne correspond à ces filtres.",
     "markPaid": "Marquer payée",

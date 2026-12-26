@@ -139,14 +139,15 @@ function clientBlock(document: InvoiceDocument): string {
 </section>`
 }
 
-function linesTable(lines: DocumentLine[], showDiscount: boolean, showVat: boolean): string {
+/** `ht` is the " HT" suffix of the amount labels, empty for a client not subject to VAT. */
+function linesTable(lines: DocumentLine[], showDiscount: boolean, showVat: boolean, ht: string): string {
   const head = [
     '<th>Désignation</th>',
     '<th class="num">Qté</th>',
-    '<th class="num">P.U. HT</th>',
+    `<th class="num">P.U.${ht}</th>`,
     showDiscount ? '<th class="num">Remise</th>' : '',
     showVat ? '<th class="num">TVA</th>' : '',
-    '<th class="num">Total HT</th>'
+    `<th class="num">Total${ht}</th>`
   ].join('')
   const rows = lines
     .map((line) =>
@@ -188,12 +189,12 @@ ${rows}
 </div>`
 }
 
-function totalsTable(document: InvoiceDocument, noVat: boolean): string {
+function totalsTable(document: InvoiceDocument, noVat: boolean, ht: string): string {
   const { amounts } = document
   const row = (label: string, value: number, className = ''): string =>
     `<tr${className === '' ? '' : ` class="${className}"`}><th>${label}</th><td class="num">${formatMillimes(value)}</td></tr>`
   const rows = [
-    row('Total HT', amounts.totalHt),
+    row(`Total${ht}`, amounts.totalHt),
     noVat ? '' : row('Total TVA', amounts.totalVat),
     noVat ? '' : row('Total TTC', amounts.totalTtc),
     amounts.stampDuty === 0 ? '' : row('Timbre fiscal', amounts.stampDuty),
@@ -223,6 +224,8 @@ export function renderInvoiceHtml(document: InvoiceDocument, options: InvoiceHtm
   // Only the flat-rate supplier is explained on the page; a client not subject to VAT
   // gets no note (human decision), the app warns instead.
   const flatRateNote = document.vatRegime === 'flat_rate'
+  // For a client not subject to VAT the amounts carry no "HT" (human decision).
+  const ht = document.vatRegime === 'real' && document.client?.vatRegistered === false ? '' : ' HT'
   const showDiscount = document.lines.some((line) => line.discountBp !== 0)
   const title = `${creditNote ? 'Avoir' : 'Facture'} N° ${document.numberText ?? ''}`
   // A credit note's amounts are negative; its title already says it is a credit.
@@ -249,10 +252,10 @@ ${supplierBlock(document, options.logoDataUrl)}
 ${documentBlock(document, options.copy)}
 </header>
 ${clientBlock(document)}
-${linesTable(document.lines, showDiscount, !noVat)}
+${linesTable(document.lines, showDiscount, !noVat, ht)}
 <div class="summary">
 ${noVat ? '' : vatRecap(document)}
-${totalsTable(document, noVat)}
+${totalsTable(document, noVat, ht)}
 </div>
 <p class="words">${wordsIntro} <strong>${numberToFrenchWords(Math.abs(document.amounts.netToPay))}</strong></p>
 ${paymentBlock(document)}
