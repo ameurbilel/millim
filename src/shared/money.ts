@@ -42,6 +42,14 @@ export function parseMoney(input: string): MoneyParseResult {
 /** Groups a run of digits by thousands with a space: 1234 -> "1 234". */
 const groupThousands = (digits: string): string => digits.replace(/\B(?=(\d{3})+$)/g, ' ')
 
+/** Basis points as a percentage with a decimal comma: 1900 -> `19`, 750 -> `7,5`. */
+export function basisPointsToPercent(value: number): string {
+  const whole = Math.trunc(value / 100)
+  const rest = Math.abs(value % 100)
+  if (rest === 0) return String(whole)
+  return `${whole},${String(rest).padStart(2, '0').replace(/0$/, '')}`
+}
+
 /**
  * Display millimes in French format: space as thousands separator, comma as
  * decimal separator, always 3 decimals, then " TND", leading minus for negatives.

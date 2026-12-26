@@ -180,6 +180,7 @@ function DeliveryNoteView({ note, onInvoiceSaved }: { note: DeliveryNote; onInvo
             <table className={ui.table}>
               <thead>
                 <tr>
+                  <th className={ui.num}>{t('invoiceView.columns.position')}</th>
                   <th>{t('invoiceView.columns.description')}</th>
                   <th className={ui.num}>{t('invoiceView.columns.quantity')}</th>
                 </tr>
@@ -187,6 +188,7 @@ function DeliveryNoteView({ note, onInvoiceSaved }: { note: DeliveryNote; onInvo
               <tbody>
                 {note.lines.map((line) => (
                   <tr key={line.position}>
+                    <td className={ui.num}>{line.position}</td>
                     <td>{line.description}</td>
                     <td className={ui.num}>{displayQuantity(line.quantityThousandths)}</td>
                   </tr>

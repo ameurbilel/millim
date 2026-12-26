@@ -9,7 +9,6 @@
     "deliveryNotes": "Bons de livraison",
     "clients": "Clients",
     "products": "Produits",
-    "reports": "Déclaration TVA",
     "settings": "Paramètres",
     "language": "Langue"
   },
@@ -463,40 +462,6 @@
     "deleteInvoiceLatest": "Le numéro {number} sera réutilisé par la prochaine facture.",
     "deleteInvoiceGap": "Le numéro {number} ne sera pas réutilisé et manquera dans la numérotation des factures, qui doit être continue. Pour annuler une facture déjà remise au client, préférez un avoir.",
     "deleted": "Bon de livraison et facture supprimés."
-  },
-  "reports": {
-    "title": "Déclaration TVA",
-    "year": "Année",
-    "exportCsv": "Exporter en CSV pour le comptable",
-    "exported": "CSV enregistré : {path}",
-    "explanation": "Montants des documents émis, regroupés par mois selon leur date d’émission. Les avoirs sont inclus avec des montants négatifs ; les brouillons ne sont pas comptés. Faites vérifier la déclaration par votre comptable.",
-    "empty": "Aucun document émis en {year}.",
-    "untaxed": "Sans TVA",
-    "documents": "{count} document(s)",
-    "monthTotal": "Total {month}",
-    "yearLabel": "Année {year}",
-    "yearTotal": "Total {year}",
-    "columns": {
-      "period": "Période",
-      "rate": "Taux TVA",
-      "base": "Base HT",
-      "vat": "TVA",
-      "ttc": "Total TTC"
-    },
-    "months": {
-      "01": "Janvier",
-      "02": "Février",
-      "03": "Mars",
-      "04": "Avril",
-      "05": "Mai",
-      "06": "Juin",
-      "07": "Juillet",
-      "08": "Août",
-      "09": "Septembre",
-      "10": "Octobre",
-      "11": "Novembre",
-      "12": "Décembre"
-    }
   },
   "backup": {
     "title": "Sauvegarde et restauration",

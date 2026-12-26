@@ -1,5 +1,4 @@
-import { formatMillimes } from '@shared/money'
-import { basisPointsToPercent } from '@shared/reports'
+import { basisPointsToPercent, formatMillimes } from '@shared/money'
 
 /**
  * Left-to-right isolate (U+2066 … U+2069): keeps `-478,551 TND` in reading order inside

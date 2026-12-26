@@ -18,7 +18,6 @@ import type {
 } from './documents'
 import type { MissingMention } from './mandatory-mentions'
 import type { NumberFormat } from './numbering'
-import type { VatSummary } from './reports'
 import type {
   Client,
   ClientInput,
@@ -97,10 +96,6 @@ export type IpcContract = {
   /** Saves the PDF where the user picks; the path, or `null` when cancelled. */
   'deliveryNotes:exportPdf': { input: { id: number; copy: boolean }; output: string | null }
 
-  'reports:vatSummary': { input: { year: number }; output: VatSummary }
-  /** Saves the CSV where the user picks; the path, or `null` when cancelled. */
-  'reports:exportVatCsv': { input: { year: number }; output: string | null }
-
   /** Saves a backup where the user picks; the path, or `null` when cancelled. */
   'backup:create': { input: void; output: string | null }
   /** Replaces the database with a backup the user picks; `false` when cancelled. */
@@ -146,8 +141,6 @@ export const IPC_CHANNELS = [
   'deliveryNotes:delete',
   'deliveryNotes:previewHtml',
   'deliveryNotes:exportPdf',
-  'reports:vatSummary',
-  'reports:exportVatCsv',
   'backup:create',
   'backup:restore'
 ] as const satisfies readonly Channel[]

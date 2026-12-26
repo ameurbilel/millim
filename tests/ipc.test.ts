@@ -41,7 +41,6 @@ describe('IPC dispatch (task 3.1)', () => {
     ['invoices:update', { id: -1, data: {} }],
     ['invoices:delete', { id: 0 }],
     ['invoices:setPaid', { id: 1 }],
-    ['reports:vatSummary', { year: 1999 }],
     ['invoices:list', { status: 'paid' }],
     ['app:info', { unexpected: true }]
   ] as const)('rejects %s with the wrong payload %j before any handler runs', async (channel, raw) => {

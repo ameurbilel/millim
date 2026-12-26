@@ -100,8 +100,6 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] Create a credit note from the issued invoice: it is numbered `AV-2026/0001`,
       its amounts are negative and the invoice shows "cancelled by AV-2026/0001".
 - [ ] The credit note exports to `Avoir-AV-2026-0001.pdf`.
-- [ ] VAT report for the year shows the month with base 0 and VAT 0 after the credit note;
-      Export CSV opens in Excel with the right columns and decimal commas.
 
 ## 7. Backup and restore
 

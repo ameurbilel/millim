@@ -10,8 +10,7 @@
 import { numberToFrenchWords } from './amount-words'
 import { formatDateFr } from './dates'
 import type { ClientSnapshot, CompanySnapshot, DocumentLine, InvoiceDocument, PaymentMethod } from './documents'
-import { formatMillimes } from './money'
-import { basisPointsToPercent } from './reports'
+import { basisPointsToPercent, formatMillimes } from './money'
 
 export type InvoiceHtmlOptions = { copy: boolean; logoDataUrl: string | null }
 

@@ -26,7 +26,6 @@ import type {
   IpcResult
 } from '../shared/ipc'
 import { documentNumberForFileName } from '../shared/numbering'
-import { vatSummaryToCsv } from '../shared/reports'
 import { AppError, MissingMentionsError } from './errors'
 import {
   createClient,
@@ -63,7 +62,6 @@ import {
   updateInvoice
 } from './services/invoices'
 import { readLogoDataUrl } from './services/logo'
-import { vatSummary } from './services/reports'
 
 export type FileFilter = { name: string; extensions: string[] }
 
@@ -100,7 +98,6 @@ const idInput = z.object({ id })
 const none = z.undefined()
 const search = z.object({ search: z.string().max(100).optional() })
 const withData = z.object({ id, data: z.unknown() })
-const year = z.object({ year: z.number().int().min(2000).max(9999) })
 const printInput = z.object({ id, copy: z.boolean() })
 
 /** `Facture-2026-0001.pdf`, `Avoir-AV-2026-0001.pdf`. */
@@ -247,22 +244,6 @@ export function createHandlers(): Handlers {
       handle: (input, env) => {
         const { fileName, html } = printableDeliveryNote(env.db(), input.id, input.copy)
         return exportPdf(env, fileName, html)
-      }
-    },
-
-    'reports:vatSummary': { input: year, handle: (input, env) => vatSummary(env.db(), input.year) },
-    'reports:exportVatCsv': {
-      input: year,
-      handle: async (input, env) => {
-        const csv = vatSummaryToCsv(vatSummary(env.db(), input.year))
-        const file = await env.saveDialog({
-          title: 'CSV',
-          defaultPath: `TVA-${input.year}.csv`,
-          filters: [{ name: 'CSV', extensions: ['csv'] }]
-        })
-        if (file === null) return null
-        await writeFile(file, csv, 'utf8')
-        return file
       }
     },
 

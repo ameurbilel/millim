@@ -11,7 +11,6 @@ const NAV: { route: Route['name']; key: string }[] = [
   { route: 'deliveryNotes', key: 'nav.deliveryNotes' },
   { route: 'clients', key: 'nav.clients' },
   { route: 'products', key: 'nav.products' },
-  { route: 'reports', key: 'nav.reports' },
   { route: 'settings', key: 'nav.settings' }
 ]
 
@@ -25,7 +24,6 @@ const SECTION: Record<Route['name'], Route['name']> = {
   newDeliveryNote: 'deliveryNotes',
   clients: 'clients',
   products: 'products',
-  reports: 'reports',
   settings: 'settings'
 }
 

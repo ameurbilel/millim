@@ -10,7 +10,6 @@ export type Route =
   | { name: 'newDeliveryNote' }
   | { name: 'clients' }
   | { name: 'products' }
-  | { name: 'reports' }
   | { name: 'settings' }
 
 type RouterValue = { route: Route; navigate(route: Route): void }

@@ -20,17 +20,18 @@ const RECEIPT_STYLE = `
 .receipt h2 { margin: 0 0 2mm; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 1pt; color: #333 }
 .receipt p { margin: 0 0 2mm }
 .signature { block-size: 22mm }
+.lines th:nth-child(2), .lines td:nth-child(2) { inline-size: 100% }
 `
 
 function linesTable(note: DeliveryNote): string {
   const rows = note.lines
     .map(
       (line) =>
-        `<tr><td>${multiline(line.description)}</td><td class="num">${quantity(line.quantityThousandths)}</td></tr>`
+        `<tr><td class="num">${line.position}</td><td>${multiline(line.description)}</td><td class="num">${quantity(line.quantityThousandths)}</td></tr>`
     )
     .join('\n')
   return `<table class="lines">
-<thead><tr><th>Désignation</th><th class="num">Quantité</th></tr></thead>
+<thead><tr><th class="num">N°</th><th>Désignation</th><th class="num">Quantité</th></tr></thead>
 <tbody>
 ${rows}
 </tbody>
@@ -53,7 +54,6 @@ ${options.copy ? '<div class="watermark" aria-hidden="true"><span>DUPLICATA</spa
 ${supplierBlock(note.company, options.logoDataUrl)}
 <div class="doc">
   <h1>BON DE LIVRAISON N° ${number}</h1>${options.copy ? '\n  <div class="copy-label">DUPLICATA</div>' : ''}
-  <p class="reference">Facture N° ${escapeHtml(note.invoiceNumberText)}</p>
   <dl class="dates"><dt>Date :</dt><dd>${formatDateFr(note.date)}</dd></dl>
 </div>
 </header>

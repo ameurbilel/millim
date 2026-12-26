@@ -18,10 +18,8 @@ import {
   saveTaxConfig
 } from '../src/main/repositories/settings'
 import { assertMillimDatabase, backupDatabase, restoreDatabase } from '../src/main/services/backup'
-import { createCreditNote, createInvoice } from '../src/main/services/invoices'
-import { vatSummary } from '../src/main/services/reports'
+import { createInvoice } from '../src/main/services/invoices'
 import { DEFAULT_NUMBER_FORMAT } from '../src/shared/numbering'
-import { basisPointsToPercent, millimesToCsvAmount, vatSummaryToCsv } from '../src/shared/reports'
 import { numberFormatSchema } from '../src/shared/schemas'
 import { defaultTaxConfig } from '../src/shared/tax-rules'
 
@@ -103,36 +101,6 @@ describe('settings repository', () => {
       digits: 4
     })
     expect(refused.error?.issues.map((issue) => issue.path)).toEqual([['deliveryNotePrefix']])
-  })
-})
-
-describe('vatSummary and CSV (task 7.3)', () => {
-  it('sums base and VAT per month and rate, credit notes negative, with the year total', () => {
-    seedIssued(db, '2026-11-10', [{ price: 100000, rate: 1900 }, { price: 50000, rate: 700 }])
-    const december = seedIssued(db, '2026-12-05', [{ price: 200000, rate: 1900 }])
-    createCreditNote(db, december, '2026-12-20')
-    seedIssued(db, '2027-01-02', [{ price: 999000, rate: 1900 }])
-
-    const summary = vatSummary(db, 2026)
-    expect(summary.months.map((month) => month.period)).toEqual(['2026-11', '2026-12'])
-    expect(summary.months[0]?.groups).toEqual([
-      { rateBp: 1900, baseHt: 100000, vat: 19000 },
-      { rateBp: 700, baseHt: 50000, vat: 3500 }
-    ])
-    expect(summary.months[1]).toMatchObject({ documentCount: 2, totalHt: 0, totalVat: 0, groups: [{ rateBp: 1900, baseHt: 0, vat: 0 }] })
-    expect(summary.total).toMatchObject({ documentCount: 3, totalHt: 150000, totalVat: 22500, untaxedHt: 0 })
-  })
-
-  it('formats amounts and rates for a French spreadsheet', () => {
-    expect(millimesToCsvAmount(478551)).toBe('478,551')
-    expect(millimesToCsvAmount(-5)).toBe('-0,005')
-    expect(basisPointsToPercent(1900)).toBe('19')
-    expect(basisPointsToPercent(750)).toBe('7,5')
-    seedIssued(db, '2026-11-10', [{ price: 100000, rate: 1900 }])
-    const csv = vatSummaryToCsv(vatSummary(db, 2026))
-    expect(csv.startsWith('\uFEFFPériode;Taux TVA (%);Base HT (TND);TVA (TND)\r\n')).toBe(true)
-    expect(csv).toContain('2026-11;19;100,000;19,000\r\n')
-    expect(csv).toContain('Total 2026;1;100,000;19,000;119,000;0,000;0,000\r\n')
   })
 })
 

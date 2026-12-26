@@ -15,7 +15,6 @@ import { InvoiceScreen } from './screens/InvoiceScreen'
 import { InvoicesScreen } from './screens/InvoicesScreen'
 import { ProductsScreen } from './screens/ProductsScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
-import { VatReportScreen } from './screens/VatReportScreen'
 import { ToastProvider } from './ui'
 
 function Screen(): JSX.Element {
@@ -37,8 +36,6 @@ function Screen(): JSX.Element {
       return <ClientsScreen />
     case 'products':
       return <ProductsScreen />
-    case 'reports':
-      return <VatReportScreen />
     case 'settings':
       return <SettingsScreen />
   }

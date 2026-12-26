@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { divRoundHalfUp, divRoundHalfUpBig, formatMillimes, parseMoney } from '../src/shared/money'
+import { basisPointsToPercent, divRoundHalfUp, divRoundHalfUpBig, formatMillimes, parseMoney } from '../src/shared/money'
+
+describe('basisPointsToPercent', () => {
+  it.each([
+    [1900, '19'],
+    [750, '7,5'],
+    [125, '1,25'],
+    [0, '0']
+  ])('writes %d basis points as %s', (value, expected) => {
+    expect(basisPointsToPercent(value)).toBe(expected)
+  })
+})
 
 describe('parseMoney', () => {
   it.each([
