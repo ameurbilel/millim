@@ -132,6 +132,9 @@ export function Combobox({ id, options, value, onChange, placeholder, invalid, '
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const [position, setPosition] = useState<CSSProperties>({})
+  // Scroll the active option into view after a key or on opening, never after a hover:
+  // revealing a half-visible hovered option would slide the next one under the mouse.
+  const revealActive = useRef(false)
 
   const keys = useMemo(() => options.map((option) => searchKey(`${option.label} ${option.detail ?? ''}`)), [options])
   const matches = useMemo(() => {
@@ -164,10 +167,13 @@ export function Combobox({ id, options, value, onChange, placeholder, invalid, '
   }, [open, place])
 
   useEffect(() => {
-    if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' })
+    if (!open || !revealActive.current) return
+    revealActive.current = false
+    document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' })
   }, [open, active, listId])
 
   const openList = (): void => {
+    revealActive.current = true
     setOpen(true)
     setActive(Math.max(0, options.findIndex((option) => option.value === value)))
   }
@@ -184,11 +190,14 @@ export function Combobox({ id, options, value, onChange, placeholder, invalid, '
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault()
-        if (open) setActive((index) => Math.min(index + 1, matches.length - 1))
-        else openList()
+        if (open) {
+          revealActive.current = true
+          setActive((index) => Math.min(index + 1, matches.length - 1))
+        } else openList()
         break
       case 'ArrowUp':
         event.preventDefault()
+        revealActive.current = true
         setActive((index) => Math.max(index - 1, 0))
         break
       case 'Enter': {
@@ -233,6 +242,7 @@ export function Combobox({ id, options, value, onChange, placeholder, invalid, '
           if (!open) openList()
         }}
         onChange={(event) => {
+          revealActive.current = true
           setQuery(event.target.value)
           setOpen(true)
           setActive(0)
@@ -241,7 +251,15 @@ export function Combobox({ id, options, value, onChange, placeholder, invalid, '
         onKeyDown={onKeyDown}
       />
       {open && (
-        <ul id={listId} role="listbox" className={styles.listbox} style={{ ...position, maxHeight: LIST_MAX_HEIGHT }}>
+        <ul
+          id={listId}
+          role="listbox"
+          className={styles.listbox}
+          style={{ ...position, maxHeight: LIST_MAX_HEIGHT }}
+          // Keep the focus in the field, so a press on an option, the scrollbar or the
+          // empty row does not blur it and close the list first.
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {matches.length === 0 ? (
             <li className={styles.optionEmpty}>{t('common.noResults')}</li>
           ) : (
@@ -252,8 +270,6 @@ export function Combobox({ id, options, value, onChange, placeholder, invalid, '
                 role="option"
                 aria-selected={option.value === value}
                 className={cx(styles.option, index === active && styles.optionActive)}
-                // Keep the focus in the field so its blur does not close the list first.
-                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(option)}
                 onMouseEnter={() => setActive(index)}
               >
