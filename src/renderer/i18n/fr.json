@@ -28,6 +28,7 @@
     "noUnpaid": "Aucune facture impayée."
   },
   "common": {
+    "noResults": "Aucun résultat",
     "save": "Enregistrer",
     "cancel": "Annuler",
     "delete": "Supprimer",

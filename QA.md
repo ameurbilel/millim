@@ -70,6 +70,8 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] Editing the client's address afterwards does not change the invoice until the invoice itself
       is edited and saved again.
 - [ ] Modifier → change a quantity → Enregistrer: totals change, the number and issue date stay.
+- [ ] In the editor, typing part of a client name without accents (or part of its matricule) filters
+      the client list; typing in "Remplir depuis un produit…" filters products and Enter fills the line.
 - [ ] With a stamp duty set in Settings, "Timbre fiscal" is ticked on a new invoice; unticking it
       removes the stamp from the totals and the PDF, and the invoice reopens unticked.
 - [ ] Supprimer on the latest invoice says its number will be reused; the next invoice takes it.

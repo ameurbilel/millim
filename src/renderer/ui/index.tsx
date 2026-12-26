@@ -10,15 +10,19 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type InputHTMLAttributes,
   type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes
 } from 'react'
 import { formatMillimes, parseMoney } from '@shared/money'
+import { matchesWords, searchKey, searchWords } from '@shared/search'
 import { ApiError } from '../api'
 import { useI18n, type Translate } from '../i18n'
 import styles from './ui.module.css'
@@ -93,6 +97,175 @@ export function TextArea({ invalid, className, dir, ...rest }: TextareaHTMLAttri
 
 export function Select({ invalid, className, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }): JSX.Element {
   return <select className={cx(styles.input, invalid === true && styles.invalid, className)} {...rest} />
+}
+
+export type ComboboxOption = {
+  value: number
+  label: string
+  /** Shown after the label and searched with it (a matricule, a price). */
+  detail?: string
+}
+
+type ComboboxProps = {
+  id?: string
+  options: readonly ComboboxOption[]
+  /** The chosen option; `null` shows the placeholder (a picker that only fills other fields). */
+  value: number | null
+  onChange(value: number): void
+  placeholder?: string
+  invalid?: boolean
+  'aria-label'?: string
+}
+
+const LIST_MAX_HEIGHT = 280
+
+/**
+ * A select that filters its options as you type (`src/shared/search.ts`). The list is
+ * fixed to the viewport so a scrolling table around the field cannot clip it.
+ */
+export function Combobox({ id, options, value, onChange, placeholder, invalid, 'aria-label': ariaLabel }: ComboboxProps): JSX.Element {
+  const { t } = useI18n()
+  const listId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  // `null` while not typing: the field then shows the chosen option.
+  const [query, setQuery] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [position, setPosition] = useState<CSSProperties>({})
+
+  const keys = useMemo(() => options.map((option) => searchKey(`${option.label} ${option.detail ?? ''}`)), [options])
+  const matches = useMemo(() => {
+    const words = searchWords(query ?? '')
+    return words.length === 0 ? options : options.filter((_, index) => matchesWords(keys[index] ?? '', words))
+  }, [options, keys, query])
+  const selected = options.find((option) => option.value === value)
+  const shown = query ?? selected?.label ?? ''
+
+  const place = useCallback(() => {
+    const input = inputRef.current
+    if (input === null) return
+    const rect = input.getBoundingClientRect()
+    const below = window.innerHeight - rect.bottom
+    const vertical = below < LIST_MAX_HEIGHT + 8 && rect.top > below ? { bottom: window.innerHeight - rect.top + 2 } : { top: rect.bottom + 2 }
+    const horizontal =
+      getComputedStyle(input).direction === 'rtl' ? { right: document.documentElement.clientWidth - rect.right } : { left: rect.left }
+    setPosition({ ...vertical, ...horizontal, minWidth: rect.width })
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    place()
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  }, [open, place])
+
+  useEffect(() => {
+    if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, active, listId])
+
+  const openList = (): void => {
+    setOpen(true)
+    setActive(Math.max(0, options.findIndex((option) => option.value === value)))
+  }
+  const close = (): void => {
+    setOpen(false)
+    setQuery(null)
+  }
+  const choose = (option: ComboboxOption): void => {
+    onChange(option.value)
+    close()
+  }
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault()
+        if (open) setActive((index) => Math.min(index + 1, matches.length - 1))
+        else openList()
+        break
+      case 'ArrowUp':
+        event.preventDefault()
+        setActive((index) => Math.max(index - 1, 0))
+        break
+      case 'Enter': {
+        const option = matches[active]
+        if (open && option !== undefined) {
+          event.preventDefault()
+          choose(option)
+        }
+        break
+      }
+      case 'Escape':
+        if (open) {
+          event.preventDefault()
+          close()
+        }
+        break
+    }
+  }
+
+  return (
+    <div className={styles.combobox}>
+      <input
+        ref={inputRef}
+        id={id}
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && matches[active] !== undefined ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        // Empty, `auto` would turn the placeholder left to right in Arabic: inherit then.
+        dir={shown === '' ? undefined : 'auto'}
+        className={cx(styles.input, invalid === true && styles.invalid)}
+        placeholder={placeholder}
+        value={shown}
+        onFocus={(event) => {
+          openList()
+          event.target.select()
+        }}
+        onClick={() => {
+          if (!open) openList()
+        }}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setOpen(true)
+          setActive(0)
+        }}
+        onBlur={close}
+        onKeyDown={onKeyDown}
+      />
+      {open && (
+        <ul id={listId} role="listbox" className={styles.listbox} style={{ ...position, maxHeight: LIST_MAX_HEIGHT }}>
+          {matches.length === 0 ? (
+            <li className={styles.optionEmpty}>{t('common.noResults')}</li>
+          ) : (
+            matches.map((option, index) => (
+              <li
+                key={option.value}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={option.value === value}
+                className={cx(styles.option, index === active && styles.optionActive)}
+                // Keep the focus in the field so its blur does not close the list first.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(option)}
+                onMouseEnter={() => setActive(index)}
+              >
+                <span dir="auto">{option.label}</span>
+                {option.detail !== undefined && <span className={styles.optionDetail}>{option.detail}</span>}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 export function Checkbox({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange(value: boolean): void; disabled?: boolean }): JSX.Element {

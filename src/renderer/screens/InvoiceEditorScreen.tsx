@@ -14,6 +14,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Combobox,
   ErrorBanner,
   Field,
   MoneyInput,
@@ -101,6 +102,19 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
 
   const clients = useQuery('clients:list', {})
   const products = useQuery('products:list', {})
+  const clientOptions = useMemo(
+    () => (clients.data ?? []).map((item) => ({ value: item.id, label: item.name, detail: item.taxId ?? undefined })),
+    [clients.data]
+  )
+  const productOptions = useMemo(
+    () =>
+      (products.data ?? []).map((item) => ({
+        value: item.id,
+        label: item.label,
+        detail: item.unit === null ? money(item.unitPriceMillimes) : `${money(item.unitPriceMillimes)} / ${item.unit}`
+      })),
+    [products.data]
+  )
 
   const id = document?.id ?? null
   const [clientId, setClientId] = useState<number | null>(document?.clientId ?? null)
@@ -269,19 +283,14 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
                   </Button>
                 </div>
               ) : (
-                <Select
+                <Combobox
                   id={fieldId}
                   invalid={invalid}
-                  value={clientId ?? ''}
-                  onChange={(event) => setClientId(event.target.value === '' ? null : Number(event.target.value))}
-                >
-                  <option value="">{t('editor.chooseClient')}</option>
-                  {(clients.data ?? []).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </Select>
+                  options={clientOptions}
+                  value={clientId}
+                  onChange={setClientId}
+                  placeholder={t('editor.chooseClient')}
+                />
               )
             }
           </Field>
@@ -348,12 +357,14 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
                   <tr key={line.key}>
                     <td>
                       <div className={styles.descriptionCell}>
-                        {(products.data?.length ?? 0) > 0 && (
-                          <Select
+                        {productOptions.length > 0 && (
+                          <Combobox
                             aria-label={t('editor.product')}
-                            value=""
-                            onChange={(event) => {
-                              const product = products.data?.find((item) => item.id === Number(event.target.value))
+                            options={productOptions}
+                            value={null}
+                            placeholder={t('editor.fromProduct')}
+                            onChange={(productId) => {
+                              const product = products.data?.find((item) => item.id === productId)
                               if (product === undefined) return
                               updateLine(line.key, {
                                 description: product.label,
@@ -361,14 +372,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
                                 vatRateBp: flatRate ? null : product.vatRateBp
                               })
                             }}
-                          >
-                            <option value="">{t('editor.fromProduct')}</option>
-                            {(products.data ?? []).map((product) => (
-                              <option key={product.id} value={product.id}>
-                                {product.label}
-                              </option>
-                            ))}
-                          </Select>
+                          />
                         )}
                         <TextInput
                           aria-label={t('editor.columns.description')}
