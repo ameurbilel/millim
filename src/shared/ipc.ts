@@ -1,0 +1,170 @@
+/**
+ * The IPC contract (task 3.1): every channel the renderer may call, with its input and
+ * output types. The preload exposes exactly `IPC_CHANNELS`, and the main process
+ * validates every input with zod before any handler runs (src/main/ipc.ts).
+ *
+ * This file carries types and one string list only — no zod — because the sandboxed
+ * preload imports it and cannot load npm packages.
+ */
+
+import type {
+  DraftInput,
+  InvoiceDocument,
+  InvoiceListFilter,
+  InvoiceSummary
+} from './documents'
+import type { MissingMention } from './mandatory-mentions'
+import type { NumberFormat } from './numbering'
+import type { VatSummary } from './reports'
+import type {
+  Client,
+  ClientInput,
+  Company,
+  CompanyInput,
+  Language,
+  Product,
+  ProductInput
+} from './schemas'
+import type { TaxConfig } from './tax-rules'
+
+export type AppInfo = {
+  version: string
+  /** Where the database file lives, shown in Settings next to backup and restore. */
+  databasePath: string
+  /** The demonstration build: sample data in a separate data folder. */
+  demo: boolean
+}
+
+export type AppSettings = {
+  tax: TaxConfig
+  numbering: NumberFormat
+  language: Language
+}
+
+export type IdInput = { id: number }
+
+export type IpcContract = {
+  'app:info': { input: void; output: AppInfo }
+
+  'settings:get': { input: void; output: AppSettings }
+  'settings:saveTax': { input: TaxConfig; output: TaxConfig }
+  'settings:saveNumbering': { input: NumberFormat; output: NumberFormat }
+  'settings:saveLanguage': { input: Language; output: Language }
+
+  'company:get': { input: void; output: Company | null }
+  'company:save': { input: CompanyInput; output: Company }
+  /** Opens a file dialog; the chosen image path, or `null` when cancelled. */
+  'company:pickLogo': { input: void; output: string | null }
+  /** The image at `path` as a data URL for previews, or `null` when it cannot be read. */
+  'company:logoDataUrl': { input: { path: string }; output: string | null }
+
+  'clients:list': { input: { search?: string }; output: Client[] }
+  'clients:get': { input: IdInput; output: Client | null }
+  'clients:create': { input: ClientInput; output: Client }
+  'clients:update': { input: { id: number; data: ClientInput }; output: Client }
+  'clients:delete': { input: IdInput; output: null }
+
+  'products:list': { input: { search?: string }; output: Product[] }
+  'products:get': { input: IdInput; output: Product | null }
+  'products:create': { input: ProductInput; output: Product }
+  'products:update': { input: { id: number; data: ProductInput }; output: Product }
+  'products:delete': { input: IdInput; output: null }
+
+  'invoices:list': { input: InvoiceListFilter; output: InvoiceSummary[] }
+  'invoices:get': { input: IdInput; output: InvoiceDocument | null }
+  'invoices:createDraft': { input: DraftInput; output: InvoiceDocument }
+  'invoices:updateDraft': { input: { id: number; data: DraftInput }; output: InvoiceDocument }
+  'invoices:deleteDraft': { input: IdInput; output: null }
+  /** The mentions the draft still lacks if it were issued today; `[]` when ready. */
+  'invoices:checkDraft': { input: IdInput; output: MissingMention[] }
+  'invoices:issue': { input: IdInput; output: InvoiceDocument }
+  'invoices:createCreditNote': { input: IdInput; output: InvoiceDocument }
+  'invoices:setPaid': { input: { id: number; paidAt: string | null }; output: InvoiceDocument }
+  /** The printable HTML of an issued document, for the in-app preview. */
+  'invoices:previewHtml': { input: { id: number; copy: boolean }; output: string }
+  /** Saves the PDF where the user picks; the path, or `null` when cancelled. */
+  'invoices:exportPdf': { input: { id: number; copy: boolean }; output: string | null }
+
+  'reports:vatSummary': { input: { year: number }; output: VatSummary }
+  /** Saves the CSV where the user picks; the path, or `null` when cancelled. */
+  'reports:exportVatCsv': { input: { year: number }; output: string | null }
+
+  /** Saves a backup where the user picks; the path, or `null` when cancelled. */
+  'backup:create': { input: void; output: string | null }
+  /** Replaces the database with a backup the user picks; `false` when cancelled. */
+  'backup:restore': { input: void; output: boolean }
+}
+
+export type Channel = keyof IpcContract
+export type ChannelInput<C extends Channel> = IpcContract[C]['input']
+export type ChannelOutput<C extends Channel> = IpcContract[C]['output']
+
+export const IPC_CHANNELS = [
+  'app:info',
+  'settings:get',
+  'settings:saveTax',
+  'settings:saveNumbering',
+  'settings:saveLanguage',
+  'company:get',
+  'company:save',
+  'company:pickLogo',
+  'company:logoDataUrl',
+  'clients:list',
+  'clients:get',
+  'clients:create',
+  'clients:update',
+  'clients:delete',
+  'products:list',
+  'products:get',
+  'products:create',
+  'products:update',
+  'products:delete',
+  'invoices:list',
+  'invoices:get',
+  'invoices:createDraft',
+  'invoices:updateDraft',
+  'invoices:deleteDraft',
+  'invoices:checkDraft',
+  'invoices:issue',
+  'invoices:createCreditNote',
+  'invoices:setPaid',
+  'invoices:previewHtml',
+  'invoices:exportPdf',
+  'reports:vatSummary',
+  'reports:exportVatCsv',
+  'backup:create',
+  'backup:restore'
+] as const satisfies readonly Channel[]
+
+// Compile-time proof that the list names every channel of the contract.
+type MissingChannels = Exclude<Channel, (typeof IPC_CHANNELS)[number]>
+const everyChannelListed: MissingChannels extends never ? true : MissingChannels = true
+void everyChannelListed
+
+export type IpcErrorCode =
+  | 'VALIDATION'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'NO_COMPANY'
+  | 'MISSING_MENTIONS'
+  | 'INTERNAL'
+
+export type IpcIssue = { path: (string | number)[]; message: string }
+
+export type IpcError = {
+  code: IpcErrorCode
+  message: string
+  /** VALIDATION: one entry per invalid field, `path` as zod reports it. */
+  issues?: IpcIssue[]
+  /** MISSING_MENTIONS: every Article 18 mention the draft lacks. */
+  mentions?: MissingMention[]
+}
+
+export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: IpcError }
+
+/** What `window.api` holds: one function per channel; a `void` input takes no argument. */
+export type MillimApi = {
+  [C in Channel]: (
+    ...args: ChannelInput<C> extends void ? [] : [ChannelInput<C>]
+  ) => Promise<IpcResult<ChannelOutput<C>>>
+}

@@ -6,27 +6,35 @@
  * no database import (RULES.md 22).
  *
  * TODO(LEGAL): confirm that no official numbering format is required; the "AV-" prefix
- * is a design choice, configurable later (docs/PLAN.md 95 keeps the format in
- * `setting`, and open question 9 of the plan asks exactly this).
+ * is a design choice (open question 9 of the plan). The format is the `numbering.format`
+ * setting, edited in Settings; the printed number is stored at issue time
+ * (`invoice.number_text`), so changing the format never rewrites an issued document.
  */
 
 /** The two document kinds, matching `invoice.kind` in `migrations/001_init.sql:52`. */
 export type DocumentKind = 'invoice' | 'credit_note'
 
-/** Text prepended to `year/number`, by kind. Keys are the only list of kinds. */
-const PREFIXES: Record<DocumentKind, string> = {
-  invoice: '',
-  credit_note: 'AV-'
+const KINDS: readonly DocumentKind[] = ['invoice', 'credit_note']
+
+/** How a document number is printed: prefix by kind, then `year/number` padded to `digits`. */
+export type NumberFormat = {
+  invoicePrefix: string
+  creditNotePrefix: string
+  /** Fewer digits are padded with zeros; more are kept whole, never truncated. */
+  digits: number
 }
 
-/** Fewer than 4 digits are padded with zeros; more are kept whole, never truncated. */
-const MIN_DIGITS = 4
+export const DEFAULT_NUMBER_FORMAT: NumberFormat = {
+  invoicePrefix: '',
+  creditNotePrefix: 'AV-',
+  digits: 4
+}
 
 /** Outside this range a year is a typo, and it would open a sequence row nobody lists. */
 const MIN_YEAR = 2000
 const MAX_YEAR = 9999
 
-const KIND_NAMES = Object.keys(PREFIXES).join(', ')
+const KIND_NAMES = KINDS.join(', ')
 
 /**
  * The three guards below run at call time, not only at compile time: a kind or a year
@@ -34,7 +42,7 @@ const KIND_NAMES = Object.keys(PREFIXES).join(', ')
  * where TypeScript has nothing to say about it.
  */
 export function assertDocumentKind(kind: unknown): void {
-  const known = typeof kind === 'string' && Object.hasOwn(PREFIXES, kind)
+  const known = typeof kind === 'string' && (KINDS as readonly string[]).includes(kind)
   if (!known) throw new RangeError(`document kind must be one of: ${KIND_NAMES}`)
 }
 
@@ -51,14 +59,26 @@ export function assertDocumentNumber(value: unknown): void {
 }
 
 /**
- * Render `year/number` with the prefix of the kind: `formatDocumentNumber('invoice',
- * 2026, 1)` is `2026/0001`, `formatDocumentNumber('credit_note', 2026, 12345)` is
- * `AV-2026/12345`. Throws RangeError for an unknown kind, a year outside 2000-9999, or
- * a number that is not a positive safe integer.
+ * Render `year/number` with the prefix of the kind: with the default format
+ * `formatDocumentNumber('invoice', 2026, 1)` is `2026/0001`,
+ * `formatDocumentNumber('credit_note', 2026, 12345)` is `AV-2026/12345`. Throws
+ * RangeError for an unknown kind, a year outside 2000-9999, or a number that is not a
+ * positive safe integer.
  */
-export function formatDocumentNumber(kind: DocumentKind, year: number, number: number): string {
+export function formatDocumentNumber(
+  kind: DocumentKind,
+  year: number,
+  number: number,
+  format: NumberFormat = DEFAULT_NUMBER_FORMAT
+): string {
   assertDocumentKind(kind)
   assertDocumentYear(year)
   assertDocumentNumber(number)
-  return `${PREFIXES[kind]}${year}/${String(number).padStart(MIN_DIGITS, '0')}`
+  const prefix = kind === 'invoice' ? format.invoicePrefix : format.creditNotePrefix
+  return `${prefix}${year}/${String(number).padStart(format.digits, '0')}`
+}
+
+/** Safe in a file name: `2026/0001` -> `2026-0001`, `AV-2026/0001` -> `AV-2026-0001`. */
+export function documentNumberForFileName(numberText: string): string {
+  return numberText.replace(/[^0-9A-Za-z_-]+/g, '-')
 }

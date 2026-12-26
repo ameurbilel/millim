@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 
 // Migrations are applied only when the schema is older than the app expects.
-export const CURRENT_SCHEMA_VERSION = 1
+export const CURRENT_SCHEMA_VERSION = 2
 
 export type MigrationRecord = {
   id: number
@@ -31,6 +31,12 @@ export function openDatabase(file: string, migrationsDir: string): Database.Data
  * Apply every migrations/NNN_*.sql that is not in schema_migrations yet, in
  * filename order, each one inside its own transaction. Returns the filenames
  * applied by this call, so re-running it on an up-to-date database returns [].
+ *
+ * A migration may rebuild a table (SQLite's 12-step ALTER procedure: create, copy,
+ * drop, rename). With foreign keys on, that DROP TABLE would run the ON DELETE
+ * CASCADE of the child tables and empty them, so keys are switched off around each
+ * migration — the pragma is ignored inside a transaction — and `foreign_key_check`
+ * must come back empty before the migration commits.
  */
 export function applyMigrations(db: Database.Database, migrationsDir: string): string[] {
   db.pragma('foreign_keys = ON')
@@ -45,14 +51,25 @@ export function applyMigrations(db: Database.Database, migrationsDir: string): s
   const pending = pendingMigrations(db, migrationsDir)
   for (const migration of pending) {
     const sql = readFileSync(migration.path, 'utf8')
-    db.transaction(() => {
-      db.exec(sql)
-      db.prepare('INSERT INTO schema_migrations (id, filename, applied_at) VALUES (?, ?, ?)').run(
-        migration.id,
-        migration.filename,
-        new Date().toISOString()
-      )
-    })()
+    db.pragma('foreign_keys = OFF')
+    try {
+      db.transaction(() => {
+        db.exec(sql)
+        const violations = db.pragma('foreign_key_check') as unknown[]
+        if (violations.length > 0) {
+          throw new Error(
+            `Migration ${migration.filename} leaves ${violations.length} foreign key violation(s)`
+          )
+        }
+        db.prepare('INSERT INTO schema_migrations (id, filename, applied_at) VALUES (?, ?, ?)').run(
+          migration.id,
+          migration.filename,
+          new Date().toISOString()
+        )
+      })()
+    } finally {
+      db.pragma('foreign_keys = ON')
+    }
   }
 
   return pending.map((migration) => migration.filename)

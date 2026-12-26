@@ -1,0 +1,59 @@
+.page {
+  min-block-size: 100%;
+  overflow: auto;
+  background: var(--background);
+  padding-block: 40px;
+  padding-inline: 24px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-inline-size: 820px;
+  margin-inline: auto;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.tagline {
+  margin-block: 4px 0;
+  color: var(--text-muted);
+}
+
+.language {
+  display: flex;
+  gap: 6px;
+}
+
+.intro {
+  margin: 0;
+  font-size: 15px;
+}
+
+.noticeTitle {
+  display: block;
+  margin-block-end: 4px;
+}
+
+.noticeText {
+  margin-block: 4px 0;
+}
+
+.formIntro {
+  margin-block: 0 14px;
+  color: var(--text-muted);
+}

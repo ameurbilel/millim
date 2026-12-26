@@ -93,6 +93,7 @@ describe('createClient', () => {
       address: '12 avenue Hedi Chaker, Tunis',
       email: 'achats@atelier.tn',
       phone: '+216 71 222 333',
+      withholdingAgent: false,
       createdAt: created.createdAt
     } satisfies Client)
     expect(getClient(db, 1)).toEqual(created)
@@ -255,6 +256,7 @@ describe('updateClient', () => {
       address: '9 rue de Carthage, Tunis',
       email: null,
       phone: '+216 74 444 555',
+      withholdingAgent: false,
       createdAt: STAMP
     } satisfies Client)
     expect(getClient(db, created.id)).toEqual(updated)
@@ -396,7 +398,8 @@ describe('deleteClient', () => {
     const invoiceId = insertDraftInvoice(created.id)
     db.prepare(
       `UPDATE invoice
-       SET status = 'issued', year = 2026, number = 1, issue_date = '2026-12-20'
+       SET status = 'issued', year = 2026, number = 1, number_text = '2026/0001',
+           issue_date = '2026-12-20'
        WHERE id = @id`
     ).run({ id: invoiceId })
 

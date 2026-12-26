@@ -15,6 +15,10 @@ export type TaxRule<T> = {
   note?: string
 }
 
+/** `real`: VAT-registered, VAT on every line. `flat_rate` (forfaitaire): no VAT charged. */
+export const VAT_REGIMES = ['real', 'flat_rate'] as const
+export type VatRegime = (typeof VAT_REGIMES)[number]
+
 const PWC_TUNISIA = 'https://taxsummaries.pwc.com/Tunisia/Corporate/Other-taxes'
 const UNSOURCED = 'TODO(LEGAL): no verified source yet'
 
@@ -42,14 +46,52 @@ export const withholding: TaxRule<number> = {
   note: 'TODO(LEGAL): rates, thresholds and withholding agents not yet confirmed',
 }
 
-/** VAT rates in basis points, for the product dropdown of task 4.2. */
+/**
+ * The default VAT rates in basis points: the sourced entries above. The app never
+ * reads these directly once a database exists — the live list is the `tax.config`
+ * setting (src/main/repositories/settings.ts), seeded from this, and edited by the
+ * human when a Finance Law changes a rate (docs/PLAN.md: "rates in an editable
+ * table, never in code").
+ */
 export function getVatRates(): number[] {
   return vatRates.map((rule) => rule.value).filter((value): value is number => value !== null)
 }
 
-/** True only for a rate present in `vatRates`, so 2000 (20%) and 19 are rejected. */
-export function isValidVatRate(bp: number): boolean {
-  return getVatRates().includes(bp)
+/** True only for a rate present in `rates`, so 2000 (20%) and 19 are rejected by the defaults. */
+export function isValidVatRate(bp: number, rates: readonly number[]): boolean {
+  return rates.includes(bp)
+}
+
+/**
+ * Withholding at source as the human configures it.
+ * TODO(LEGAL): the base is the total incl. VAT and the threshold compares that same
+ * total; both are assumptions until the accountant confirms them (open point 3).
+ */
+export type WithholdingConfig = {
+  /** Basis points of the total incl. VAT withheld by the client. */
+  rateBp: number
+  /** Withholding applies only when the total incl. VAT is at least this, in millimes. */
+  thresholdMillimes: number
+}
+
+/**
+ * The tax figures every calculation receives. `null` means "not applied": the stamp
+ * duty and the withholding stay off until the human enters a figure in Settings,
+ * because no confirmed value exists (RULES.md 4).
+ */
+export type TaxConfig = {
+  vatRatesBp: readonly number[]
+  stampDutyMillimes: number | null
+  withholding: WithholdingConfig | null
+}
+
+/** The config a fresh database starts with: sourced VAT rates, nothing else applied. */
+export function defaultTaxConfig(): TaxConfig {
+  return {
+    vatRatesBp: getVatRates(),
+    stampDutyMillimes: stampDuty.value,
+    withholding: null,
+  }
 }
 
 /**

@@ -1,0 +1,17 @@
+.toolbar {
+  margin-block-end: 16px;
+}
+
+.search {
+  inline-size: min(360px, 100%);
+}
+
+.rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.footerStart {
+  margin-inline-end: auto;
+}

@@ -1,10 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { MillimApi, Pong } from '../shared/types'
+import { IPC_CHANNELS, type MillimApi } from '../shared/ipc'
 
-// Only this bridge crosses into the renderer; no Node API is ever exposed.
-// Additional channels are added in task 1.x and must be listed here.
-const api: MillimApi = {
-  ping: (): Promise<Pong> => ipcRenderer.invoke('ping')
-}
+// Only this bridge crosses into the renderer: one function per channel of the
+// contract, nothing else, and no Node API. The main process validates every payload.
+const api = Object.fromEntries(
+  IPC_CHANNELS.map((channel) => [channel, (input?: unknown) => ipcRenderer.invoke(channel, input)])
+) as MillimApi
 
 contextBridge.exposeInMainWorld('api', api)

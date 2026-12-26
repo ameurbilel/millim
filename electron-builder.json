@@ -1,0 +1,53 @@
+{
+  "appId": "tn.millim.invoicing",
+  "productName": "Millim",
+  "directories": {
+    "output": "dist/empty",
+    "buildResources": "build"
+  },
+  "files": [
+    "out/**/*",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "migrations",
+      "to": "migrations",
+      "filter": [
+        "*.sql"
+      ]
+    }
+  ],
+  "npmRebuild": false,
+  "asarUnpack": [
+    "**/node_modules/better-sqlite3/**"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.png"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "shortcutName": "Millim",
+    "artifactName": "Millim-Setup-${version}.${ext}"
+  },
+  "linux": {
+    "target": [
+      "AppImage",
+      "tar.gz"
+    ],
+    "category": "Office",
+    "icon": "build/icon.png",
+    "artifactName": "Millim-${version}-linux-${arch}.${ext}"
+  }
+}

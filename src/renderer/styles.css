@@ -1,3 +1,33 @@
+:root {
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --surface-hover: #f8fafc;
+  --background: #f5f7fa;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --accent: #0f766e;
+  --accent-strong: #115e59;
+  --accent-soft: #ccfbf1;
+  --accent-border: #99f6e4;
+  --on-accent: #ffffff;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --warning: #92400e;
+  --warning-soft: #fffbeb;
+  --warning-border: #fde68a;
+  --success: #166534;
+  --success-soft: #f0fdf4;
+  --sidebar: #0f172a;
+  --sidebar-text: #cbd5e1;
+  --sidebar-hover: #1e293b;
+  --sidebar-active: #0f766e;
+  --radius: 6px;
+  --radius-lg: 10px;
+}
+
 html,
 body,
 #root {
@@ -6,7 +36,33 @@ body,
 }
 
 body {
-  font-family: system-ui, sans-serif;
-  background: #ffffff;
-  color: #1a1a1a;
+  font-family: 'Segoe UI', 'Noto Sans', 'Noto Sans Arabic', Roboto, Tahoma, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--background);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+}
+
+.boot {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.boot-error {
+  color: var(--danger);
+  padding: 24px;
+  text-align: center;
 }
