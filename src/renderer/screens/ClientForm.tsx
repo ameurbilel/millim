@@ -28,6 +28,8 @@ type FormState = {
   email: string
   phone: string
   withholdingAgent: boolean
+  /** What the user chose; overridden by the matricule's VAT code while one is valid. */
+  vatRegistered: boolean
 }
 
 type Props = {
@@ -50,7 +52,8 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
     taxId: client?.taxId ?? '',
     email: client?.email ?? '',
     phone: client?.phone ?? '',
-    withholdingAgent: client?.withholdingAgent ?? false
+    withholdingAgent: client?.withholdingAgent ?? false,
+    vatRegistered: client?.vatRegistered ?? true
   }))
   /** Fields the schema rejected; each shows its own translated message (`clients.errors.<field>`). */
   const [invalid, setInvalid] = useState<Set<string>>(new Set())
@@ -86,6 +89,10 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
   else if (form.type === 'company') taxIdHint = <span className={styles.warning}>{t('clients.taxIdRequiredForCompany')}</span>
   else taxIdHint = t('clients.taxIdFormat')
 
+  // A valid matricule settles the VAT status by its code letter, as the schema does.
+  const vatFromTaxId = parsedTaxId !== null && parsedTaxId.ok ? parsedTaxId : null
+  const vatRegistered = vatFromTaxId?.vatRegistered ?? form.vatRegistered
+
   const save = async (): Promise<void> => {
     const input: ClientInput = {
       type: form.type,
@@ -94,7 +101,8 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
       taxId: form.taxId,
       email: form.email,
       phone: form.phone,
-      withholdingAgent: form.withholdingAgent
+      withholdingAgent: form.withholdingAgent,
+      vatRegistered
     }
     const parsed = clientInputSchema.safeParse(input)
     if (!parsed.success) {
@@ -222,6 +230,26 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
               <TextInput id={id} invalid={isInvalid} type="tel" value={form.phone} onChange={(event) => set('phone', event.target.value)} />
             )}
           </Field>
+        </div>
+        <div className={styles.checkboxField}>
+          <Checkbox
+            label={t('clients.fields.vatRegistered')}
+            checked={vatRegistered}
+            disabled={vatFromTaxId !== null}
+            onChange={(value) => set('vatRegistered', value)}
+          />
+          <span className={styles.hint}>
+            {vatFromTaxId === null
+              ? t('clients.vatRegisteredHint')
+              : t(vatFromTaxId.vatRegistered ? 'clients.vatRegisteredFromCode' : 'clients.vatNotRegisteredFromCode', {
+                  code: vatFromTaxId.vatCode
+                })}
+          </span>
+          {errorOf('vatRegistered') !== undefined && (
+            <span className={styles.error} role="alert">
+              {errorOf('vatRegistered')}
+            </span>
+          )}
         </div>
         <div className={styles.checkboxField}>
           <Checkbox

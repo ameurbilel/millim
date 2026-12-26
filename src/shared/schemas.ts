@@ -134,6 +134,11 @@ const optionalClientTaxId = z
  * foreign numbers (RULES.md 14). A company client with no tax ID is accepted here on
  * purpose: `src/shared/mandatory-mentions.ts` is what refuses to issue such an
  * invoice, which is the moment the law actually applies.
+ *
+ * `vatRegistered` ("assujetti à la TVA", `migrations/003_client_vat_registered.sql`)
+ * defaults to true. A valid Tunisian matricule decides it through its VAT code
+ * letter (A, B, D, P = subject; N = not subject): an absent value is taken from the
+ * code, and an explicit value contradicting the code is rejected.
  */
 export const clientInputSchema = z
   .object({
@@ -144,19 +149,36 @@ export const clientInputSchema = z
     email: optionalEmail,
     phone: optionalText,
     /** The client withholds tax at source (`TaxConfig.withholding`); absent means no. */
-    withholdingAgent: z.boolean().optional().transform((value) => value === true)
+    withholdingAgent: z.boolean().optional().transform((value) => value === true),
+    /** Subject to VAT; absent means the matricule's VAT code, or true without one. */
+    vatRegistered: z.boolean().optional()
   })
   .superRefine((data, ctx) => {
     if (data.type === 'foreign' || data.taxId === null) return
     const parsed = parseTaxId(data.taxId)
-    if (!parsed.ok) ctx.addIssue({ code: 'custom', path: ['taxId'], message: parsed.error })
+    if (!parsed.ok) {
+      ctx.addIssue({ code: 'custom', path: ['taxId'], message: parsed.error })
+      return
+    }
+    if (data.vatRegistered !== undefined && data.vatRegistered !== parsed.vatRegistered) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vatRegistered'],
+        message: `matricule fiscal ${parsed.normalized} has VAT code ${parsed.vatCode}: the client is ${
+          parsed.vatRegistered ? '' : 'not '
+        }subject to VAT`
+      })
+    }
   })
   .transform((data): ClientFields => {
-    if (data.type === 'foreign' || data.taxId === null) return data
+    const vatRegistered = data.vatRegistered ?? true
+    if (data.type === 'foreign' || data.taxId === null) return { ...data, vatRegistered }
     // Reaching this point means the refinement accepted the value, so re-parsing is
     // deterministic, exactly as in `taxIdSchema`.
     const parsed = parseTaxId(data.taxId)
-    return parsed.ok ? { ...data, taxId: parsed.normalized } : data
+    return parsed.ok
+      ? { ...data, taxId: parsed.normalized, vatRegistered: parsed.vatRegistered }
+      : { ...data, vatRegistered }
   })
 
 /** What a caller may submit; `taxId`, `email` and `phone` may be absent or blank. */
@@ -173,6 +195,8 @@ export type Client = {
   email: string | null
   phone: string | null
   withholdingAgent: boolean
+  /** Subject to VAT ("assujetti à la TVA"); agrees with the matricule's VAT code. */
+  vatRegistered: boolean
   /** ISO-8601 UTC timestamp, written once by `createClient` and never updated. */
   createdAt: string
 }
@@ -186,6 +210,7 @@ export type ClientFields = {
   email: string | null
   phone: string | null
   withholdingAgent: boolean
+  vatRegistered: boolean
 }
 
 /**

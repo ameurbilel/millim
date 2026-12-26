@@ -12,7 +12,7 @@ import {
 } from '../src/main/db'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
-const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql']
+const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql']
 const TABLES = [
   'company',
   'client',
@@ -174,7 +174,7 @@ describe('openDatabase', () => {
   it('records every migration once, the last one being CURRENT_SCHEMA_VERSION', () => {
     const records = appliedMigrations(open())
     expect(records.map((record) => record.filename)).toEqual(MIGRATION_FILES)
-    expect(records.map((record) => record.id)).toEqual([1, 2])
+    expect(records.map((record) => record.id)).toEqual([1, 2, 3])
     expect(CURRENT_SCHEMA_VERSION).toBe(records.at(-1)?.id)
   })
 })
@@ -316,6 +316,39 @@ describe('upgrade from schema 1 (task 8.2)', () => {
     // The rebuilt table still enforces the keys the lines point through.
     expect(db.pragma('foreign_key_check')).toEqual([])
     expect(() => db.prepare('DELETE FROM invoice WHERE id = ?').run(issued)).toThrow(/cannot be deleted/)
+    db.close()
+  })
+})
+
+describe('upgrade from schema 2', () => {
+  it('marks as not subject to VAT only the Tunisian clients whose matricule has VAT code N', () => {
+    const file = tempDbFile()
+    const dir = tempDir('millim-v2-')
+    for (const name of ['001_init.sql', '002_invoice_lifecycle.sql']) {
+      copyFileSync(join(MIGRATIONS_DIR, name), join(dir, name))
+    }
+    const v2 = openDatabase(file, dir)
+    const insert = v2.prepare('INSERT INTO client (type, name, tax_id, address, created_at) VALUES (?, ?, ?, ?, ?)')
+    const rows: [string, string, string | null][] = [
+      ['company', 'Code A', '0430900X/A/M/000'],
+      ['company', 'Code N', '0430900X/N/M/000'],
+      ['individual', 'Particulier code N', '1585111C/N/C/001'],
+      ['individual', 'Sans matricule', null],
+      // A foreign identifier is free text: it is not read, even if it looks Tunisian.
+      ['foreign', 'Étranger', '0430900X/N/M/000']
+    ]
+    for (const [type, name, taxId] of rows) insert.run(type, name, taxId, 'Tunis', NOW)
+    v2.close()
+
+    const db = openDatabase(file, MIGRATIONS_DIR)
+    expect(appliedMigrations(db).map((record) => record.filename)).toEqual(MIGRATION_FILES)
+    expect(db.prepare('SELECT name, vat_registered FROM client ORDER BY id').all()).toEqual([
+      { name: 'Code A', vat_registered: 1 },
+      { name: 'Code N', vat_registered: 0 },
+      { name: 'Particulier code N', vat_registered: 0 },
+      { name: 'Sans matricule', vat_registered: 1 },
+      { name: 'Étranger', vat_registered: 1 }
+    ])
     db.close()
   })
 })
@@ -539,6 +572,11 @@ describe('schema constraints', () => {
 
   it('accepts only 0 or 1 as a withholding agent flag', () => {
     expect(() => db.prepare('UPDATE client SET withholding_agent = 2').run()).toThrow(/CHECK constraint failed/)
+  })
+
+  it('takes a new client as subject to VAT and accepts only 0 or 1 as that flag', () => {
+    expect(db.prepare('SELECT vat_registered FROM client WHERE id = ?').get(clientId)).toEqual({ vat_registered: 1 })
+    expect(() => db.prepare('UPDATE client SET vat_registered = 2').run()).toThrow(/CHECK constraint failed/)
   })
 
   it('refuses to delete a client that still has invoices, or to point at a missing client', () => {

@@ -94,6 +94,7 @@ describe('createClient', () => {
       email: 'achats@atelier.tn',
       phone: '+216 71 222 333',
       withholdingAgent: false,
+      vatRegistered: true,
       createdAt: created.createdAt
     } satisfies Client)
     expect(getClient(db, 1)).toEqual(created)
@@ -257,6 +258,7 @@ describe('updateClient', () => {
       email: null,
       phone: '+216 74 444 555',
       withholdingAgent: false,
+      vatRegistered: true,
       createdAt: STAMP
     } satisfies Client)
     expect(getClient(db, created.id)).toEqual(updated)
@@ -291,6 +293,50 @@ describe('updateClient', () => {
     const created = createClient(db, INPUT)
     expect(() => updateClient(db, created.id, { ...INPUT, taxId: JUNK_TAX_ID })).toThrow(ZodError)
     expect(storedClient(created.id).taxId).toBe('0430900X/A/M/000')
+  })
+})
+
+describe('VAT status (assujetti à la TVA)', () => {
+  const PRIVATE_PERSON = { type: 'individual', name: 'Mme Ben Salah', address: 'Bizerte' } as const
+
+  it('takes a client as subject to VAT when the payload does not say', () => {
+    expect(createClient(db, PRIVATE_PERSON).vatRegistered).toBe(true)
+    expect(createClient(db, FOREIGN_INPUT).vatRegistered).toBe(true)
+  })
+
+  it('stores false for a client whose identifier does not decide it', () => {
+    const person = createClient(db, { ...PRIVATE_PERSON, vatRegistered: false })
+    const foreign = createClient(db, { ...FOREIGN_INPUT, vatRegistered: false })
+    expect(storedClient(person.id).vatRegistered).toBe(false)
+    expect(storedClient(foreign.id).vatRegistered).toBe(false)
+  })
+
+  it.each([
+    ['430900X A/M/000', true],
+    ['430900X B/M/000', true],
+    ['430900X P/M/000', true],
+    ['430900X D/M/000', true],
+    ['430900X N/M/000', false]
+  ] as const)('reads matricule %s as subject to VAT: %s', (taxId, expected) => {
+    expect(createClient(db, { ...INPUT, taxId }).vatRegistered).toBe(expected)
+    expect(createClient(db, { ...INPUT, taxId, vatRegistered: expected }).vatRegistered).toBe(expected)
+  })
+
+  it('rejects a value that contradicts the VAT code of the matricule, and stores nothing', () => {
+    expect(() => createClient(db, { ...INPUT, taxId: '430900X N/M/000', vatRegistered: true })).toThrow(
+      /VAT code N: the client is not subject to VAT/
+    )
+    expect(() => createClient(db, { ...INPUT, vatRegistered: false })).toThrow(/VAT code A: the client is subject to VAT/)
+    expect(clientCount()).toBe(0)
+  })
+
+  it('lets an edit change the status, and follows the matricule once one is added', () => {
+    const created = createClient(db, PRIVATE_PERSON)
+    expect(updateClient(db, created.id, { ...PRIVATE_PERSON, vatRegistered: false }).vatRegistered).toBe(false)
+    expect(updateClient(db, created.id, { ...PRIVATE_PERSON, vatRegistered: true }).vatRegistered).toBe(true)
+    const withCode = updateClient(db, created.id, { ...PRIVATE_PERSON, taxId: '1585111C N/C/001' })
+    expect(withCode.vatRegistered).toBe(false)
+    expect(storedClient(created.id).vatRegistered).toBe(false)
   })
 })
 

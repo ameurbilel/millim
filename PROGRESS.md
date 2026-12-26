@@ -8,8 +8,9 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 - Phase: 8 (packaging) — phases 2 to 7 done on 2026-12-20; phase 9 (El Fatoora) not started on purpose (human prerequisites).
 - Gates 2 and 6 are recorded as PENDING HUMAN REVIEW: the human asked to build through to phase 8 with recommended decisions, so the agent did not stop at them. Review the decisions listed under `### 2.4-8.3` before real use.
 - Gate 1 is still provisional: the phase 1 calculations have never been compared with real invoices from the accountant. That check, and the Gate 6 comparison of the PDF with the legal table, are REQUIRED before real use.
-- Last completed task: 8.3 (`QA.md`). See `### 2.4-8.3` for everything done in this session.
-- Blocked: none. Three builds exist (unsigned): demo for Windows (`dist/demo/Millim-Demo-Setup-0.1.0.exe`), demo for Linux/Fedora (`dist/demo/Millim-Demo-0.1.0-linux-x86_64.AppImage` and `.tar.gz`), empty for Windows (`dist/empty/Millim-Setup-0.1.0.exe`); checksums in `dist/SHA256SUMS.txt`. See `QA.md` → Editions.
+- Last completed task: 2.2d (client "assujetti à la TVA"). See `### 2.2d`.
+- Blocked: none. Three unsigned builds of 0.1.0 were copied to `~/Downloads/Millim-0.1.0/` (demo for Windows, demo for Linux/Fedora as AppImage and `.tar.gz`, empty for Windows; checksums in `SHA256SUMS.txt`) and `dist/` was deleted. They predate 2.2d: rebuild before handing out a version with the client VAT field. See `QA.md` → Editions.
+- Rebuild cost: the Windows Electron zip (`electron-v45.8.2-win32-x64.zip`, 158.6 MB, SHA-256 `995589…b3b3`) was deleted after packaging and is not in `~/.cache/electron`. On this network a single download runs at about 20 KB/s (over 2 hours); 12 parallel `curl -r` range requests fetched it in a few minutes. Fetch it that way, check the SHA-256, unpack it and pass `-c.electronDist=<dir>` to `electron-builder --win`, or build on a machine with a normal connection.
 - Next: the human runs `QA.md` on a clean Windows machine (Gate 8), answers the open questions, then phase 9 once the TTN prerequisites are in `docs/teif/`.
 
 ## Log
@@ -205,6 +206,11 @@ The human asked to implement everything except phase 9, taking the recommended o
 - Done: electron-builder config moved to `electron-builder.json` (empty edition, output `dist/empty`) and `electron-builder.demo.json` (extends it, appId `tn.millim.invoicing.demo`, product "Millim Demo", output `dist/demo`); Linux targets AppImage + tar.gz; scripts `dist:win`, `dist:win:demo`, `dist:linux`, `dist:linux:demo`, `dev:demo`. Top-level `productName: "Millim"` so the empty edition's data folder is `Millim`, not `millim-invoicing`.
 - Done (review findings): single-instance lock; an error dialog with the database path when the database cannot be opened; a credit note keeps the VAT regime of the invoice it cancels.
 - Check: typecheck, lint and vitest green (18 files / 537 tests); the demo AppImage started (via `--appimage-extract-and-run`, FUSE is not available in the agent sandbox), seeded `~/.config/Millim Demo/millim.db` and showed the badge, the 8 invoices, the credit note and the drafts; the final `.tar.gz` started natively and seeded 11 documents. The Windows demo build (`win-unpacked/Millim Demo.exe`) was started under wine: it loaded the win32 SQLite module, applied both migrations and seeded `AppData\Roaming\Millim Demo\millim.db` (11 documents) — the window itself was not inspected. The installers were not run on real Windows: run `QA.md` sections 0-8 there.
+
+### 2.2d Client "assujetti à la TVA" (2026-12-26)
+
+- Done: `client.vat_registered` (`migrations/003_client_vat_registered.sql`, default 1; existing Tunisian clients whose matricule has VAT code N set to 0; `CURRENT_SCHEMA_VERSION` 3). `clientInputSchema.vatRegistered` is optional and defaults to true; a valid Tunisian matricule decides it by its VAT code letter (A, B, D, P subject; N not subject), and a contradicting explicit value is rejected on `vatRegistered`. Client form: checkbox "Assujetti à la TVA", checked for a new client, locked and explained while a valid matricule is typed, free otherwise; French and Arabic strings. Demo seed: the individual and the foreign client are not subject to VAT. Not printed on the invoice and not in the client snapshot: no mention requires it.
+- Check: typecheck, lint and vitest green (18 files / 548 tests, including the upgrade from schema 2 and the code A/B/D/P/N cases). In the dev app: new client checked by default; `430900x n/m/000` unchecked and locked with "code TVA N, client non assujetti", `a/m/000` checked and locked; an individual unchecked by hand stored `false`, reopened unchecked and editable, re-checked and stored `true`; Société Beta reopened locked on code N.
 
 ## Open questions for the human
 
