@@ -131,7 +131,9 @@ export function clientBlock(client: ClientSnapshot | null): string {
   if (client === null) return ''
   const idLabel = client.type === 'foreign' ? 'Identifiant' : 'Matricule fiscal'
   const taxId = client.taxId === null ? '' : `<div>${idLabel} : <strong>${escapeHtml(client.taxId)}</strong></div>`
-  const phone = client.phone === null ? '' : `<div>Tél. : ${escapeHtml(client.phone)}</div>`
+  // No "Tél." line at all unless the client has a non-blank phone.
+  const phoneNumber = client.phone?.trim() ?? ''
+  const phone = phoneNumber === '' ? '' : `<div>Tél. : ${escapeHtml(phoneNumber)}</div>`
   return `<section class="client">
   <h2>Client</h2>
   <div class="client-name">${escapeHtml(client.name)}</div>

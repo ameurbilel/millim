@@ -270,6 +270,7 @@ The human asked to implement everything except phase 9, taking the recommended o
 - Done: `src/shared/invoice-html.ts` — the "Bon de livraison N°" line and its style are gone from the invoice (the invoice screen keeps its link to the note); `clientBlock` prints "Tél. : …" under the address when the client snapshot has a phone, so invoices, credit notes and delivery notes all get it. Tests in `tests/invoice-html.test.ts` and `tests/delivery-note-html.test.ts`.
 - Check: typecheck, lint and vitest green (22 files / 603 tests). In the dev app: for a client with phone 74 123 456, both the invoice and BL-2026/0001 previews read "Client Société Alfa Sfax Tél. : 74 123 456 Matricule fiscal : 0430900X/A/M/000", and the invoice preview has no "BL-" or "Bon de livraison"; a client without phone prints no "Tél." line.
 - Correction (review): the release 0.2.0 entry said the schema went from 1 to 7; 0.1.0 shipped at schema 2 (its Windows build applied both migrations), so an upgrade from it applies 003–007.
+- Follow-up (human, same day): the phone shows only when the client has one that is not empty; otherwise nothing, not even "Tél. :". `clientBlock` now also treats a blank phone (spaces only) as absent; the tests cover null, empty and spaces on the invoice and the delivery note. Check: typecheck, lint and vitest green (603 tests).
 - Note: the 0.2.0 installers in `~/Downloads/Millim-0.2.0/` predate this change.
 
 ## Open questions for the human

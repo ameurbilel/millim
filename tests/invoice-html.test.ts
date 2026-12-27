@@ -221,7 +221,11 @@ describe('renderInvoiceHtml', () => {
 
   it("prints the client's phone in the client box only when the client has one", () => {
     const document = issuedInvoice()
-    expect(text(render(document))).not.toContain('Tél. : 71')
+    for (const phone of [null, '', '   ']) {
+      document.client = { ...document.client!, phone }
+      // The supplier's own "Tél." line stays; the client box goes from address to matricule.
+      expect(text(render(document))).toContain('4000 Sousse Matricule fiscal : 7654321Y/B/M/000')
+    }
     document.client = { ...document.client!, phone: '71 234 567' }
     expect(text(render(document))).toContain('Société Carthage Services 5 avenue Habib Bourguiba 4000 Sousse Tél. : 71 234 567 Matricule fiscal')
   })
