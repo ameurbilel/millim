@@ -49,6 +49,13 @@ const text = (html: string): string =>
     .replace(/\s+/g, ' ')
 
 describe('renderDeliveryNoteHtml', () => {
+  it("prints the client's phone only when the client has one", () => {
+    const note = deliveryNote()
+    expect(text(renderDeliveryNoteHtml(note, { copy: false, logoDataUrl: null }))).not.toContain('Tél. : 98')
+    note.client = { ...note.client!, phone: '98 765 432' }
+    expect(text(renderDeliveryNoteHtml(note, { copy: false, logoDataUrl: null }))).toContain('4000 Sousse Tél. : 98 765 432 Matricule fiscal : 7654321Y/B/M/000')
+  })
+
   it('prints the mentions of CTVA art. 18 § III-3 and nothing else', () => {
     const page = text(renderDeliveryNoteHtml(deliveryNote(), { copy: false, logoDataUrl: null }))
     expect(page).toContain('BON DE LIVRAISON N° BL-2026/0001')

@@ -212,10 +212,18 @@ describe('renderInvoiceHtml', () => {
     expect(text(render(document))).toContain('Identifiant : FR12345678901')
   })
 
-  it('prints the number of the delivery note under the date when the invoice has one', () => {
-    expect(text(render(issuedInvoice()))).not.toContain('Bon de livraison')
+  it('does not print the number of its delivery note', () => {
     const document = { ...issuedInvoice(), deliveryNoteId: 4, deliveryNoteNumberText: 'BL-2026/0001' }
-    expect(text(render(document))).toContain('Date : 20/12/2026 Bon de livraison N° BL-2026/0001')
+    const page = text(render(document))
+    expect(page).not.toContain('BL-2026/0001')
+    expect(page).not.toContain('Bon de livraison')
+  })
+
+  it("prints the client's phone in the client box only when the client has one", () => {
+    const document = issuedInvoice()
+    expect(text(render(document))).not.toContain('Tél. : 71')
+    document.client = { ...document.client!, phone: '71 234 567' }
+    expect(text(render(document))).toContain('Société Carthage Services 5 avenue Habib Bourguiba 4000 Sousse Tél. : 71 234 567 Matricule fiscal')
   })
 
   it('escapes every interpolated text', () => {
