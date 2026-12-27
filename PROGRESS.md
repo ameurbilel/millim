@@ -8,8 +8,8 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 - Phase: 8 (packaging) — phases 2 to 7 done on 2026-12-20; phase 9 (El Fatoora) not started on purpose (human prerequisites).
 - Gates 2 and 6 are recorded as PENDING HUMAN REVIEW: the human asked to build through to phase 8 with recommended decisions, so the agent did not stop at them. Review the decisions listed under `### 2.4-8.3` before real use.
 - Gate 1 is still provisional: the phase 1 calculations have never been compared with real invoices from the accountant. That check, and the Gate 6 comparison of the PDF with the legal table, are REQUIRED before real use.
-- Last completed task: 2.12 (printed documents: no BL number on the invoice, client phone). See `### 2.12`.
-- Blocked: none. Two unsigned Windows builds of 0.2.0 (everything up to 2.11) are in `~/Downloads/Millim-0.2.0/`: `Millim-Setup-0.2.0.exe` (empty, real use) and `Millim-Demo-Setup-0.2.0.exe`, checksums in `SHA256SUMS.txt`; `dist/` was deleted. No Linux build of 0.2.0 was made. See `QA.md` → Editions.
+- Last completed task: release 0.2.1 for Windows. See `### Release 0.2.1`.
+- Blocked: none. Two unsigned Windows builds of 0.2.1 (everything up to 2.12) are in `~/Downloads/Millim-0.2.1/`: `Millim-Setup-0.2.1.exe` (empty, real use) and `Millim-Demo-Setup-0.2.1.exe`, checksums in `SHA256SUMS.txt`; `dist/` was deleted. The 0.2.0 builds in `~/Downloads/Millim-0.2.0/` are superseded. No Linux build of 0.2.x was made. See `QA.md` → Editions.
 - Rebuild cost: the Windows Electron zip (`electron-v45.8.2-win32-x64.zip`, 158.6 MB) is now kept in `~/.cache/electron/c2aad344…3288/`, next to the Linux one, where `electron-builder --win` finds it by itself. If it is gone: on this network a single download runs at about 20 KB/s; 12 parallel `curl -r` range requests fetch it in about 4 minutes. Check it against the release's `SHASUMS256.txt` and put it back in that folder.
 - Next: the human runs `QA.md` on a clean Windows machine (Gate 8), answers the open questions, then phase 9 once the TTN prerequisites are in `docs/teif/`.
 
@@ -271,7 +271,13 @@ The human asked to implement everything except phase 9, taking the recommended o
 - Check: typecheck, lint and vitest green (22 files / 603 tests). In the dev app: for a client with phone 74 123 456, both the invoice and BL-2026/0001 previews read "Client Société Alfa Sfax Tél. : 74 123 456 Matricule fiscal : 0430900X/A/M/000", and the invoice preview has no "BL-" or "Bon de livraison"; a client without phone prints no "Tél." line.
 - Correction (review): the release 0.2.0 entry said the schema went from 1 to 7; 0.1.0 shipped at schema 2 (its Windows build applied both migrations), so an upgrade from it applies 003–007.
 - Follow-up (human, same day): the phone shows only when the client has one that is not empty; otherwise nothing, not even "Tél. :". `clientBlock` now also treats a blank phone (spaces only) as absent; the tests cover null, empty and spaces on the invoice and the delivery note. Check: typecheck, lint and vitest green (603 tests).
-- Note: the 0.2.0 installers in `~/Downloads/Millim-0.2.0/` predate this change.
+- Note: the 0.2.0 installers in `~/Downloads/Millim-0.2.0/` predate this change; 0.2.1 includes it.
+
+### Release 0.2.1 (Windows) (2026-12-27)
+
+- Asked by the human: a new Windows version with all changes. Decision (recommended): 0.2.1, a patch release over 0.2.0 (only the 2.12 printing changes), same two editions.
+- Done: version 0.2.1; `npm run dist:win` and `npm run dist:win:demo`; installers and `SHA256SUMS.txt` in `~/Downloads/Millim-0.2.1/` (`Millim-Setup-0.2.1.exe` SHA-256 `23aef956…b6d1ab`, `Millim-Demo-Setup-0.2.1.exe` `dcb26165…2c461`). Not pushed.
+- Check: typecheck and vitest green (22 files / 603 tests) before building. Both packages: version 0.2.1, Windows x64 `better-sqlite3` (PE32+ DLL), 7 migrations, the blank-phone rule, no BL line on the invoice; demo data only in the demo. The unpacked empty Windows build ran under Wine and was driven over CDP: the window opened on the dashboard, `app:info` reported 0.2.1, and its own previews printed "Tél. : 74 123 456" for a client with a phone and no "Tél." line for one without, on the invoice and the delivery note, with no BL number on the invoice. Not checked: the installer itself on real Windows (`QA.md`, Gate 8). Upgrading 0.1.0 (schema 2) applies 003–007, upgrading 0.2.0 applies none; back up first.
 
 ## Open questions for the human
 
