@@ -62,7 +62,10 @@ const SELECT_CLIENTS_SEARCH = `
   ORDER BY name COLLATE NOCASE, id
 `
 
-const COUNT_INVOICES_FOR_CLIENT = 'SELECT COUNT(*) AS n FROM invoice WHERE client_id = @id'
+const COUNT_DOCUMENTS_FOR_CLIENT = `
+  SELECT (SELECT COUNT(*) FROM invoice WHERE client_id = @id) AS invoices,
+         (SELECT COUNT(*) FROM quote WHERE client_id = @id) AS quotes
+`
 
 /** snake_case row -> camelCase field, the only place the two spellings meet. */
 function toClient(row: ClientRow): Client {
@@ -146,19 +149,27 @@ export function listClients(db: Database.Database, options: { search?: string } 
 }
 
 /**
- * Delete client `id`. Refuses while any invoice row references it — draft or issued —
- * because `invoice.client_id` is `NOT NULL`, so the client is part of that document's
- * history. Nothing is deleted when a reference exists. Throws `Error` when no client
- * has that id.
+ * Delete client `id`. Refuses while any invoice row (draft or issued) or quote
+ * references it, because the client is part of that document's history. Nothing is
+ * deleted when a reference exists. Throws `AppError` NOT_FOUND when no client has that
+ * id, CONFLICT naming the referencing invoices and/or quotes.
  */
 export function deleteClient(db: Database.Database, id: number): void {
   const row = readClient(db, id)
   if (row === null) throw new AppError('NOT_FOUND', `no client with id ${id}`)
-  const { n } = db.prepare(COUNT_INVOICES_FOR_CLIENT).get({ id }) as { n: number }
-  if (n > 0) {
+  const { invoices, quotes } = db.prepare(COUNT_DOCUMENTS_FOR_CLIENT).get({ id }) as {
+    invoices: number
+    quotes: number
+  }
+  if (invoices + quotes > 0) {
+    const parts = [
+      invoices > 0 ? `${invoices} invoice${invoices === 1 ? '' : 's'}` : '',
+      quotes > 0 ? `${quotes} quote${quotes === 1 ? '' : 's'}` : ''
+    ].filter((part) => part !== '')
+    const total = invoices + quotes
     throw new AppError(
       'CONFLICT',
-      `cannot delete client "${row.name}" (id ${id}): ${n} invoice${n === 1 ? '' : 's'} reference${n === 1 ? 's' : ''} it`
+      `cannot delete client "${row.name}" (id ${id}): ${parts.join(' and ')} reference${total === 1 ? 's' : ''} it`
     )
   }
   db.prepare('DELETE FROM client WHERE id = @id').run({ id })

@@ -17,17 +17,18 @@ export type DocumentKind = 'invoice' | 'credit_note'
 /**
  * Every numbered series: the two invoice kinds, plus the delivery notes
  * (`delivery_note` table), numbered in their own uninterrupted series (CTVA art. 18
- * § III-3 applies the invoice rules to delivery notes).
+ * § III-3 applies the invoice rules to delivery notes), and the quotes (`quote` table).
  */
-export type SequenceKind = DocumentKind | 'delivery_note'
+export type SequenceKind = DocumentKind | 'delivery_note' | 'quote'
 
-const KINDS: readonly SequenceKind[] = ['invoice', 'credit_note', 'delivery_note']
+const KINDS: readonly SequenceKind[] = ['invoice', 'credit_note', 'delivery_note', 'quote']
 
 /** How a document number is printed: prefix by kind, then `year/number` padded to `digits`. */
 export type NumberFormat = {
   invoicePrefix: string
   creditNotePrefix: string
   deliveryNotePrefix: string
+  quotePrefix: string
   /** Fewer digits are padded with zeros; more are kept whole, never truncated. */
   digits: number
 }
@@ -36,13 +37,15 @@ export const DEFAULT_NUMBER_FORMAT: NumberFormat = {
   invoicePrefix: '',
   creditNotePrefix: 'AV-',
   deliveryNotePrefix: 'BL-',
+  quotePrefix: 'DV-',
   digits: 4
 }
 
 const PREFIX_OF: Record<SequenceKind, keyof NumberFormat & `${string}Prefix`> = {
   invoice: 'invoicePrefix',
   credit_note: 'creditNotePrefix',
-  delivery_note: 'deliveryNotePrefix'
+  delivery_note: 'deliveryNotePrefix',
+  quote: 'quotePrefix'
 }
 
 /** Outside this range a year is a typo, and it would open a sequence row nobody lists. */
@@ -77,7 +80,8 @@ export function assertDocumentNumber(value: unknown): void {
  * Render `year/number` with the prefix of the kind: with the default format
  * `formatDocumentNumber('invoice', 2026, 1)` is `2026/0001`,
  * `formatDocumentNumber('credit_note', 2026, 12345)` is `AV-2026/12345`,
- * `formatDocumentNumber('delivery_note', 2026, 1)` is `BL-2026/0001`. Throws
+ * `formatDocumentNumber('delivery_note', 2026, 1)` is `BL-2026/0001`,
+ * `formatDocumentNumber('quote', 2026, 1)` is `DV-2026/0001`. Throws
  * RangeError for an unknown kind, a year outside 2000-9999, or a number that is not a
  * positive safe integer.
  */

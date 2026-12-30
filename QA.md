@@ -55,6 +55,8 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 ## 3. Clients and products
 
 - [ ] Create a company client with a matricule typed loosely (`430900x a/m/000`): it is stored as `0430900X/A/M/000`.
+- [ ] Create a company client with other code letters (`1234567x z q 000`): it is stored as
+      `1234567X/Z/Q/000`; a digit in a letter position (`1234567X/Z/1/000`) is refused.
 - [ ] Create a foreign client with a free identifier: it is kept as typed.
 - [ ] Search finds clients by name and by matricule.
 - [ ] Create a product at 150,000 TND HT, VAT 19 %; the rate list shows only configured rates.
@@ -95,6 +97,19 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] Modifier on the delivery note edits its invoice; the note follows (same BL number).
 - [ ] Supprimer on the delivery note says the invoice is deleted too; both disappear.
 - [ ] Settings → Numérotation: the delivery-note prefix changes the next BL number.
+
+## 4c. Devis
+
+- [ ] "Devis" → "Nouveau devis": client, lines from products; the columns are Article, Quantité,
+      Prix unitaire HT, TVA, Prix total HT; totals show Total HT, Total TVA and Total TTC, with
+      no stamp duty, payment method or discount.
+- [ ] Save: the quote opens numbered `DV-<year>/0001`; Aperçu shows Article | Quantité |
+      Prix unitaire HT | Prix total HT, the VAT recap, Total TTC and the amount in words.
+- [ ] Exporter en PDF offers `DV-<year>-0001.pdf` and writes a readable A4 PDF.
+- [ ] For a client not subject to VAT: no VAT column, "Prix unitaire" / "Prix total", one Total line.
+- [ ] Modifier keeps the number; a date in another year is refused.
+- [ ] Supprimer on the latest quote says its number will be reused; the next quote takes it.
+- [ ] A client used by a quote cannot be deleted.
 
 ## 5. PDF
 

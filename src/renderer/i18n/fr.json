@@ -8,6 +8,7 @@
     "dashboard": "Tableau de bord",
     "invoices": "Factures",
     "deliveryNotes": "Bons de livraison",
+    "quotes": "Devis",
     "clients": "Clients",
     "products": "Produits",
     "settings": "Paramètres",
@@ -175,16 +176,19 @@
       "invoicePrefix": "Préfixe des factures",
       "creditNotePrefix": "Préfixe des avoirs",
       "deliveryNotePrefix": "Préfixe des bons de livraison",
+      "quotePrefix": "Préfixe des devis",
       "digits": "Nombre de chiffres",
       "digitsHint": "Entre 1 et 8.",
       "digitsInvalid": "Saisissez un nombre entier entre 1 et 8.",
       "prefixInvalid": "12 caractères au plus : lettres, chiffres, espaces et - _ . /",
       "prefixSame": "Les factures et les avoirs doivent avoir des préfixes différents.",
       "deliveryNotePrefixSame": "Les bons de livraison doivent avoir un préfixe différent de ceux des factures et des avoirs.",
+      "quotePrefixSame": "Les devis doivent avoir un préfixe différent de ceux des factures, des avoirs et des bons de livraison.",
       "preview": "Aperçu du premier numéro de l’année",
       "previewInvoice": "Facture :",
       "previewCreditNote": "Avoir :",
       "previewDeliveryNote": "Bon de livraison :",
+      "previewQuote": "Devis :",
       "previewUnavailable": "Corrigez les champs pour voir l’aperçu.",
       "neverRewritten": "Les numéros déjà attribués ne sont jamais réécrits : le nouveau format s’applique aux prochains documents émis.",
       "saved": "Numérotation enregistrée."
@@ -239,8 +243,8 @@
     "updated": "Client « {name} » enregistré.",
     "deleted": "Client « {name} » supprimé.",
     "deleteTitle": "Supprimer le client",
-    "deleteReferenced": "Ce client figure sur au moins une facture : il ne peut pas être supprimé.",
-    "deleteMessage": "Supprimer définitivement « {name} » ? Un client figurant sur une facture ne peut pas être supprimé.",
+    "deleteReferenced": "Ce client figure sur au moins une facture ou un devis : il ne peut pas être supprimé.",
+    "deleteMessage": "Supprimer définitivement « {name} » ? Un client figurant sur une facture ou un devis ne peut pas être supprimé.",
     "errors": {
       "type": "Choisissez un type de client.",
       "name": "Le nom du client est obligatoire.",
@@ -362,6 +366,37 @@
       "client": "Client",
       "invoice": "Facture"
     }
+  },
+  "quotes": {
+    "title": "Devis",
+    "new": "Nouveau devis",
+    "empty": "Aucun devis ne correspond à ces filtres.",
+    "titleNew": "Nouveau devis",
+    "titleEdit": "Modifier le devis {number}",
+    "dateHint": "Son année est celle du numéro du devis.",
+    "created": "Devis enregistré sous le numéro {number}.",
+    "updated": "Devis {number} enregistré.",
+    "columns": {
+      "article": "Article",
+      "quantity": "Quantité",
+      "unitPrice": "Prix unitaire",
+      "unitPriceHt": "Prix unitaire HT",
+      "total": "Prix total",
+      "totalHt": "Prix total HT",
+      "totalAmount": "Total"
+    },
+    "errors": {
+      "lines": "Un devis compte de 1 à 500 lignes.",
+      "article": "Saisissez l’article.",
+      "dateYear": "La date doit rester en {year} : le devis porte le numéro {number}."
+    }
+  },
+  "quoteView": {
+    "title": "Devis",
+    "titleNumber": "Devis {number}",
+    "deleteLatest": "Le devis {number} et toutes ses lignes seront supprimés définitivement. Son numéro sera réutilisé par le prochain devis.",
+    "deleteGap": "Le devis {number} et toutes ses lignes seront supprimés définitivement. Son numéro ne sera pas réutilisé et manquera dans la numérotation des devis.",
+    "deleted": "Devis {number} supprimé."
   },
   "editor": {
     "titleNew": "Nouvelle facture",

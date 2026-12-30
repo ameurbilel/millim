@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db'
 import { saveCompany } from '../src/main/repositories/company'
 import { getInvoice, listInvoices } from '../src/main/repositories/invoice'
+import { getQuote, listQuotes } from '../src/main/repositories/quote'
 import { seedDemoData } from '../src/main/services/demo-seed'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
@@ -43,6 +44,12 @@ describe('seedDemoData', () => {
     expect(listInvoices(db, { status: 'draft' })).toEqual([])
     const today = issued.filter((row) => row.date === '2026-12-20')
     expect(today.map((row) => row.clientName)).toEqual(['Office Régional du Centre'])
+
+    const quotes = listQuotes(db)
+    expect(quotes.map((row) => row.numberText)).toEqual(['DV-2026/0003', 'DV-2026/0002', 'DV-2026/0001'])
+    const details = quotes.map((row) => getQuote(db, row.id))
+    expect(details.some((quote) => (quote?.vatGroups.length ?? 0) >= 2)).toBe(true)
+    expect(details.some((quote) => quote?.chargesVat === false && quote.vatGroups.length === 0)).toBe(true)
   })
 
   it('spreads documents over two years when today is early January', () => {

@@ -1,7 +1,24 @@
 import { useMemo, useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
-import { PAYMENT_METHODS, invoiceInputSchema, type InvoiceDocument, type InvoiceInput, type PaymentMethod } from '@shared/documents'
-import { calcDocument, documentChargesVat, type DocumentTotals, type InvoiceLineInput } from '@shared/invoice-calc'
+import {
+  PAYMENT_METHODS,
+  invoiceInputSchema,
+  quoteInputSchema,
+  type InvoiceDocument,
+  type InvoiceInput,
+  type PaymentMethod,
+  type Quote,
+  type QuoteInput
+} from '@shared/documents'
+import {
+  calcDocument,
+  calcInvoice,
+  documentChargesVat,
+  type DocumentTotals,
+  type InvoiceLineInput,
+  type InvoiceTotals
+} from '@shared/invoice-calc'
+import type { z } from 'zod'
 import { basisPointsToPercent } from '@shared/money'
 import { call, fieldErrors } from '../api'
 import { useAppData } from '../app-data'
@@ -24,7 +41,7 @@ import {
   ui,
   useToast
 } from '../ui'
-import { DeleteDocumentDialog, TotalsPanel } from './invoice/shared'
+import { DeleteDocumentDialog, QuoteTotalsPanel, TotalsPanel } from './invoice/shared'
 import styles from './invoice/invoice.module.css'
 
 /** One line as typed: quantity and discount stay text until they parse. */
@@ -56,10 +73,20 @@ const FIELD_MESSAGES: Record<string, string> = {
   vatRateBp: 'editor.errors.vatRate'
 }
 
-function translateErrors(errors: Record<string, string>, t: Translate): Record<string, string> {
+/** A quote names its lines "articles" and holds 1 to 500 of them. */
+const QUOTE_FIELD_MESSAGES: Record<string, string> = {
+  ...FIELD_MESSAGES,
+  lines: 'quotes.errors.lines',
+  description: 'quotes.errors.article'
+}
+
+/** The list a mode's editor goes back to. */
+const LIST_OF_MODE = { invoice: 'invoices', deliveryNote: 'deliveryNotes', quote: 'quotes' } as const
+
+function translateErrors(errors: Record<string, string>, t: Translate, messages = FIELD_MESSAGES): Record<string, string> {
   const translated: Record<string, string> = {}
   for (const [path, message] of Object.entries(errors)) {
-    const key = FIELD_MESSAGES[path.split('.').at(-1) ?? '']
+    const key = messages[path.split('.').at(-1) ?? '']
     translated[path] = key === undefined ? message : t(key)
   }
   return translated
@@ -68,15 +95,21 @@ function translateErrors(errors: Record<string, string>, t: Translate): Record<s
 type Props = {
   /** The invoice being edited; absent for a new invoice. */
   document?: InvoiceDocument
+  /** In `quote` mode, the quote being edited; absent for a new quote. */
+  quote?: Quote
   /** Called with the saved document, so the parent can show it; a new invoice opens its own route otherwise. */
   onSaved?(document: InvoiceDocument): void
+  /** `quote` mode: called with the saved quote; a new quote opens its own route otherwise. */
+  onQuoteSaved?(quote: Quote): void
   /** Leaves the editor without saving; the list of the mode when absent. */
   onCancel?(): void
   /**
    * `deliveryNote`: a new delivery note, saved with `deliveryNotes:create`, which
    * creates its invoice from the same fields; the note opens once saved.
+   * `quote`: a quote (devis), saved with `quotes:create` / `quotes:update`: no payment
+   * method, no stamp duty, no discount; totals from `calcInvoice`.
    */
-  mode?: 'invoice' | 'deliveryNote'
+  mode?: 'invoice' | 'deliveryNote' | 'quote'
 }
 
 /**
@@ -84,12 +117,14 @@ type Props = {
  * every mandatory mention and numbers a new invoice at once. Totals come only from
  * `calcDocument`.
  */
-export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoice' }: Props): JSX.Element {
+export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, onCancel, mode = 'invoice' }: Props): JSX.Element {
   const { t } = useI18n()
   const { navigate } = useRouter()
   const { notify } = useToast()
   const { company, settings } = useAppData()
   const flatRate = company?.vatRegime === 'flat_rate'
+  const isQuote = mode === 'quote'
+  const fieldMessages = isQuote ? QUOTE_FIELD_MESSAGES : FIELD_MESSAGES
   const rates = settings.tax.vatRatesBp
   const blankLine = (): LineForm => ({
     key: nextLineKey(),
@@ -117,23 +152,24 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
   )
 
   const id = document?.id ?? null
-  const [clientId, setClientId] = useState<number | null>(document?.clientId ?? null)
-  const [invoiceDate, setInvoiceDate] = useState(document?.date ?? todayLocal())
+  const [clientId, setClientId] = useState<number | null>(document?.clientId ?? quote?.clientId ?? null)
+  const [invoiceDate, setInvoiceDate] = useState(document?.date ?? quote?.date ?? todayLocal())
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(document?.paymentMethod ?? null)
   const [applyStampDuty, setApplyStampDuty] = useState(document?.applyStampDuty ?? true)
   const stampConfigured = settings.tax.stampDutyMillimes !== null
-  const [lines, setLines] = useState<LineForm[]>(() =>
-    document === undefined || document.lines.length === 0
+  const [lines, setLines] = useState<LineForm[]>(() => {
+    const source = document?.lines ?? quote?.lines.map((line) => ({ ...line, discountBp: 0 }))
+    return source === undefined || source.length === 0
       ? [blankLine()]
-      : document.lines.map((line) => ({
+      : source.map((line) => ({
           key: nextLineKey(),
           description: line.description,
           quantity: quantity(line.quantityThousandths),
           unitPrice: line.unitPriceMillimes,
-          discount: basisPointsToPercent(line.discountBp),
+          discount: line.discountBp === 0 ? '' : basisPointsToPercent(line.discountBp),
           vatRateBp: line.vatRateBp
         }))
-  )
+  })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -149,35 +185,75 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
     const inputs: { index: number; input: InvoiceLineInput }[] = []
     lines.forEach((line, index) => {
       const quantityThousandths = parseQuantity(line.quantity)
-      const discountBp = parseDiscount(line.discount)
+      const discountBp = isQuote ? 0 : parseDiscount(line.discount)
       const vatRateBp = chargesVat ? line.vatRateBp : null
       if (quantityThousandths === null || discountBp === null || line.unitPrice === null) return
       if (chargesVat && (vatRateBp === null || !rates.includes(vatRateBp))) return
       inputs.push({ index, input: { quantityThousandths, unitPriceMillimes: line.unitPrice, discountBp, vatRateBp } })
     })
     if (inputs.length === 0) return null
-    let totals: DocumentTotals
+    const lineInputs = inputs.map((item) => item.input)
+    // A quote has no stamp duty and no withholding: its totals stop at the TTC.
+    let quoteTotals: InvoiceTotals | null = null
+    let documentTotals: DocumentTotals | null = null
     try {
-      totals = calcDocument(
-        inputs.map((item) => item.input),
-        {
+      if (isQuote) quoteTotals = calcInvoice(lineInputs, { chargesVat, vatRatesBp: rates })
+      else
+        documentTotals = calcDocument(lineInputs, {
           chargesVat,
           tax: settings.tax,
           clientIsWithholdingAgent: client?.withholdingAgent ?? false,
           applyStampDuty
-        }
-      )
+        })
     } catch (failure) {
       // An amount too large to compute exactly: show dashes rather than a wrong figure.
       if (failure instanceof RangeError) return null
       throw failure
     }
-    const lineTotals = new Map(inputs.map((item, position) => [item.index, totals.lines[position]?.totalHt ?? 0]))
-    return { totals, lineTotals, partial: inputs.length < lines.length }
-  }, [lines, chargesVat, rates, settings.tax, client, applyStampDuty])
+    const computed = quoteTotals ?? documentTotals
+    const lineTotals = new Map(inputs.map((item, position) => [item.index, computed?.lines[position]?.totalHt ?? 0]))
+    return { totals: documentTotals, quoteTotals, lineTotals, partial: inputs.length < lines.length }
+  }, [lines, chargesVat, rates, settings.tax, client, applyStampDuty, isQuote])
 
   const updateLine = (key: number, patch: Partial<LineForm>): void =>
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)))
+
+  /** Shows the schema's issues as field errors. */
+  function showIssues(error: z.ZodError): void {
+    const local: Record<string, string> = {}
+    for (const issue of error.issues) local[issue.path.join('.')] ??= issue.message
+    setErrors(translateErrors(local, t, fieldMessages))
+  }
+
+  /** A numbered document keeps its number, so its date must stay in the number's year; `false` with the error set. */
+  function dateInYear(year: number, number: string): boolean {
+    if (Number(invoiceDate.slice(0, 4)) === year) return true
+    const key = isQuote ? 'quotes.errors.dateYear' : 'editor.errors.dateYear'
+    setErrors({ date: t(key, { year: String(year), number }) })
+    return false
+  }
+
+  /** The quote payload, checked with the main process's schema; `null` with field errors set. */
+  function quotePayload(): QuoteInput | null {
+    const data: QuoteInput = {
+      // No client chosen: 0 fails the schema, which reports it on `clientId`.
+      clientId: clientId ?? 0,
+      date: invoiceDate,
+      lines: lines.map((line) => ({
+        description: line.description,
+        quantityThousandths: parseQuantity(line.quantity) ?? Number.NaN,
+        unitPriceMillimes: line.unitPrice ?? Number.NaN,
+        vatRateBp: chargesVat ? line.vatRateBp : null
+      }))
+    }
+    const checked = quoteInputSchema.safeParse(data)
+    if (!checked.success) {
+      showIssues(checked.error)
+      return null
+    }
+    if (quote !== undefined && !dateInYear(quote.year, quote.numberText)) return null
+    return data
+  }
 
   /** The payload, checked with the same zod schema as the main process; `null` with field errors set. */
   function payload(): InvoiceInput | null {
@@ -195,16 +271,32 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
       }))
     }
     const checked = invoiceInputSchema.safeParse(data)
-    // A numbered invoice keeps its number, so its date must stay in the number's year.
-    if (checked.success && document?.status === 'issued' && document.year !== null && Number(invoiceDate.slice(0, 4)) !== document.year) {
-      setErrors({ date: t('editor.errors.dateYear', { year: String(document.year), number: document.numberText ?? '' }) })
+    if (!checked.success) {
+      showIssues(checked.error)
       return null
     }
-    if (checked.success) return data
-    const local: Record<string, string> = {}
-    for (const issue of checked.error.issues) local[issue.path.join('.')] ??= issue.message
-    setErrors(translateErrors(local, t))
-    return null
+    if (document?.status === 'issued' && document.year !== null && !dateInYear(document.year, document.numberText ?? '')) return null
+    return data
+  }
+
+  /** Create or update the quote; a saved quote opens in its read-only view. */
+  async function saveQuote(): Promise<void> {
+    setError(null)
+    const data = quotePayload()
+    if (data === null) return
+    setErrors({})
+    setBusy(true)
+    try {
+      const saved = quote === undefined ? await call('quotes:create', data) : await call('quotes:update', { id: quote.id, data })
+      notify(t(quote === undefined ? 'quotes.created' : 'quotes.updated', { number: saved.numberText }))
+      if (onQuoteSaved !== undefined) onQuoteSaved(saved)
+      else navigate({ name: 'quote', id: saved.id })
+    } catch (failure) {
+      setErrors(translateErrors(fieldErrors(failure), t, fieldMessages))
+      setError(failure)
+    } finally {
+      setBusy(false)
+    }
   }
 
   /**
@@ -241,11 +333,21 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
     }
   }
 
-  const leave = (): void =>
-    onCancel !== undefined ? onCancel() : navigate({ name: mode === 'deliveryNote' ? 'deliveryNotes' : 'invoices' })
+  const leave = (): void => (onCancel !== undefined ? onCancel() : navigate({ name: LIST_OF_MODE[mode] }))
   let title = t(mode === 'deliveryNote' ? 'editor.titleNewDeliveryNote' : 'editor.titleNew')
-  if (document?.status === 'draft') title = t('editor.titleDraft')
+  if (isQuote) title = quote === undefined ? t('quotes.titleNew') : t('quotes.titleEdit', { number: quote.numberText })
+  else if (document?.status === 'draft') title = t('editor.titleDraft')
   else if (document !== undefined) title = t('editor.titleEdit', { number: document.numberText ?? '' })
+  // Quote headers: "Article | Quantité | Prix unitaire | Prix total", " HT" only when VAT is charged.
+  let unitPriceLabel = vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('editor.columns.unitPrice')
+  let totalLabel = vatNotChargedForClient ? t('invoices.noVatLabels.total') : t('editor.columns.total')
+  if (isQuote) {
+    unitPriceLabel = t(chargesVat ? 'quotes.columns.unitPriceHt' : 'quotes.columns.unitPrice')
+    totalLabel = t(chargesVat ? 'quotes.columns.totalHt' : 'quotes.columns.total')
+  }
+  const descriptionLabel = isQuote ? t('quotes.columns.article') : t('editor.columns.description')
+  const showDiscount = !isQuote
+  const showVat = !isQuote || chargesVat
 
   const cellError = (path: string): JSX.Element | null =>
     errors[path] === undefined ? null : (
@@ -294,41 +396,45 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
               )
             }
           </Field>
-          <Field label={t('editor.paymentMethod')} error={errors.paymentMethod}>
-            {(fieldId, invalid) => (
-              <Select
-                id={fieldId}
-                invalid={invalid}
-                value={paymentMethod ?? ''}
-                onChange={(event) => setPaymentMethod(event.target.value === '' ? null : (event.target.value as PaymentMethod))}
-              >
-                <option value="">{t('editor.notSpecified')}</option>
-                {PAYMENT_METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {t(`paymentMethods.${method}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('editor.date')} error={errors.date} hint={t('editor.dateHint')} required>
+          {!isQuote && (
+            <Field label={t('editor.paymentMethod')} error={errors.paymentMethod}>
+              {(fieldId, invalid) => (
+                <Select
+                  id={fieldId}
+                  invalid={invalid}
+                  value={paymentMethod ?? ''}
+                  onChange={(event) => setPaymentMethod(event.target.value === '' ? null : (event.target.value as PaymentMethod))}
+                >
+                  <option value="">{t('editor.notSpecified')}</option>
+                  {PAYMENT_METHODS.map((method) => (
+                    <option key={method} value={method}>
+                      {t(`paymentMethods.${method}`)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          <Field label={t('editor.date')} error={errors.date} hint={t(isQuote ? 'quotes.dateHint' : 'editor.dateHint')} required>
             {(fieldId, invalid) => (
               <TextInput id={fieldId} type="date" invalid={invalid} value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
             )}
           </Field>
-          <div className={ui.stack}>
-            <Checkbox
-              label={t('editor.stampDuty')}
-              checked={applyStampDuty}
-              disabled={!stampConfigured}
-              onChange={setApplyStampDuty}
-            />
-            <span className={styles.muted}>
-              {stampConfigured
-                ? t('editor.stampDutyHint', { amount: money(settings.tax.stampDutyMillimes ?? 0) })
-                : t('editor.stampDutyOff')}
-            </span>
-          </div>
+          {!isQuote && (
+            <div className={ui.stack}>
+              <Checkbox
+                label={t('editor.stampDuty')}
+                checked={applyStampDuty}
+                disabled={!stampConfigured}
+                onChange={setApplyStampDuty}
+              />
+              <span className={styles.muted}>
+                {stampConfigured
+                  ? t('editor.stampDutyHint', { amount: money(settings.tax.stampDutyMillimes ?? 0) })
+                  : t('editor.stampDutyOff')}
+              </span>
+            </div>
+          )}
         </div>
       </Card>
 
@@ -338,12 +444,12 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
           <table className={`${ui.table} ${styles.lines}`}>
             <thead>
               <tr>
-                <th>{t('editor.columns.description')}</th>
+                <th>{descriptionLabel}</th>
                 <th className={ui.num}>{t('editor.columns.quantity')}</th>
-                <th className={ui.num}>{vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('editor.columns.unitPrice')}</th>
-                <th className={ui.num}>{t('editor.columns.discount')}</th>
-                <th>{t('editor.columns.vatRate')}</th>
-                <th className={ui.num}>{vatNotChargedForClient ? t('invoices.noVatLabels.total') : t('editor.columns.total')}</th>
+                <th className={ui.num}>{unitPriceLabel}</th>
+                {showDiscount && <th className={ui.num}>{t('editor.columns.discount')}</th>}
+                {showVat && <th>{t('editor.columns.vatRate')}</th>}
+                <th className={ui.num}>{totalLabel}</th>
                 <th>
                   <span className={styles.muted}>{t('common.actions')}</span>
                 </th>
@@ -375,7 +481,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
                           />
                         )}
                         <TextInput
-                          aria-label={t('editor.columns.description')}
+                          aria-label={descriptionLabel}
                           value={line.description}
                           invalid={errors[`${path}.description`] !== undefined}
                           onChange={(event) => updateLine(line.key, { description: event.target.value })}
@@ -403,52 +509,56 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
                     </td>
                     <td className={styles.price}>
                       <MoneyInput
-                        aria-label={vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('editor.columns.unitPrice')}
+                        aria-label={unitPriceLabel}
                         value={line.unitPrice}
                         invalid={errors[`${path}.unitPriceMillimes`] !== undefined}
                         onChange={(unitPrice) => updateLine(line.key, { unitPrice })}
                       />
                       {cellError(`${path}.unitPriceMillimes`)}
                     </td>
-                    <td className={styles.discount}>
-                      <TextInput
-                        aria-label={t('editor.columns.discount')}
-                        numeric
-                        inputMode="decimal"
-                        placeholder="0"
-                        value={line.discount}
-                        invalid={parseDiscount(line.discount) === null || errors[`${path}.discountBp`] !== undefined}
-                        onChange={(event) => updateLine(line.key, { discount: event.target.value })}
-                        onBlur={() => {
-                          const parsed = parseDiscount(line.discount)
-                          if (parsed !== null && line.discount.trim() !== '') updateLine(line.key, { discount: basisPointsToPercent(parsed) })
-                        }}
-                      />
-                      {cellError(`${path}.discountBp`)}
-                    </td>
-                    <td className={styles.vat}>
-                      {!chargesVat ? (
-                        <span className={styles.muted}>{t('editor.noVat')}</span>
-                      ) : (
-                        <Select
-                          aria-label={t('editor.columns.vatRate')}
-                          value={line.vatRateBp ?? ''}
-                          invalid={errors[`${path}.vatRateBp`] !== undefined}
-                          onChange={(event) => updateLine(line.key, { vatRateBp: event.target.value === '' ? null : Number(event.target.value) })}
-                        >
-                          {line.vatRateBp === null && <option value="">—</option>}
-                          {line.vatRateBp !== null && !rates.includes(line.vatRateBp) && (
-                            <option value={line.vatRateBp}>{t('editor.rateNotConfigured', { rate: percent(line.vatRateBp) })}</option>
-                          )}
-                          {rates.map((rate) => (
-                            <option key={rate} value={rate}>
-                              {percent(rate)}
-                            </option>
-                          ))}
-                        </Select>
-                      )}
-                      {cellError(`${path}.vatRateBp`)}
-                    </td>
+                    {showDiscount && (
+                      <td className={styles.discount}>
+                        <TextInput
+                          aria-label={t('editor.columns.discount')}
+                          numeric
+                          inputMode="decimal"
+                          placeholder="0"
+                          value={line.discount}
+                          invalid={parseDiscount(line.discount) === null || errors[`${path}.discountBp`] !== undefined}
+                          onChange={(event) => updateLine(line.key, { discount: event.target.value })}
+                          onBlur={() => {
+                            const parsed = parseDiscount(line.discount)
+                            if (parsed !== null && line.discount.trim() !== '') updateLine(line.key, { discount: basisPointsToPercent(parsed) })
+                          }}
+                        />
+                        {cellError(`${path}.discountBp`)}
+                      </td>
+                    )}
+                    {showVat && (
+                      <td className={styles.vat}>
+                        {!chargesVat ? (
+                          <span className={styles.muted}>{t('editor.noVat')}</span>
+                        ) : (
+                          <Select
+                            aria-label={t('editor.columns.vatRate')}
+                            value={line.vatRateBp ?? ''}
+                            invalid={errors[`${path}.vatRateBp`] !== undefined}
+                            onChange={(event) => updateLine(line.key, { vatRateBp: event.target.value === '' ? null : Number(event.target.value) })}
+                          >
+                            {line.vatRateBp === null && <option value="">—</option>}
+                            {line.vatRateBp !== null && !rates.includes(line.vatRateBp) && (
+                              <option value={line.vatRateBp}>{t('editor.rateNotConfigured', { rate: percent(line.vatRateBp) })}</option>
+                            )}
+                            {rates.map((rate) => (
+                              <option key={rate} value={rate}>
+                                {percent(rate)}
+                              </option>
+                            ))}
+                          </Select>
+                        )}
+                        {cellError(`${path}.vatRateBp`)}
+                      </td>
+                    )}
                     <td className={`${ui.num} ${styles.total}`}>{lineTotal === undefined ? '—' : money(lineTotal)}</td>
                     <td>
                       <Button
@@ -474,7 +584,11 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
         <div className={styles.linesFooter}>
           <Button onClick={() => setLines((current) => [...current, blankLine()])}>{t('editor.addLine')}</Button>
           <div className={ui.stack}>
-            <TotalsPanel totals={calc?.totals ?? null} noVat={!chargesVat} withoutHt={vatNotChargedForClient} />
+            {isQuote ? (
+              <QuoteTotalsPanel totals={calc?.quoteTotals ?? null} chargesVat={chargesVat} />
+            ) : (
+              <TotalsPanel totals={calc?.totals ?? null} noVat={!chargesVat} withoutHt={vatNotChargedForClient} />
+            )}
             {calc?.partial === true && <span className={styles.muted}>{t('editor.partialTotals')}</span>}
           </div>
         </div>
@@ -486,7 +600,7 @@ export function InvoiceEditorScreen({ document, onSaved, onCancel, mode = 'invoi
             {t('editor.delete')}
           </Button>
         )}
-        <Button variant="primary" disabled={busy} onClick={() => void save()}>
+        <Button variant="primary" disabled={busy} onClick={() => void (isQuote ? saveQuote() : save())}>
           {t('editor.save')}
         </Button>
       </div>

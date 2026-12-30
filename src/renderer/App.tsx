@@ -15,6 +15,8 @@ import { InvoiceEditorScreen } from './screens/InvoiceEditorScreen'
 import { InvoiceScreen } from './screens/InvoiceScreen'
 import { InvoicesScreen } from './screens/InvoicesScreen'
 import { ProductsScreen } from './screens/ProductsScreen'
+import { QuoteScreen } from './screens/QuoteScreen'
+import { QuotesScreen } from './screens/QuotesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { ToastProvider } from './ui'
 
@@ -35,6 +37,12 @@ function Screen(): JSX.Element {
       return <InvoiceEditorScreen mode="deliveryNote" />
     case 'deliveryNote':
       return <DeliveryNoteScreen key={route.id} id={route.id} />
+    case 'quotes':
+      return <QuotesScreen />
+    case 'newQuote':
+      return <InvoiceEditorScreen mode="quote" />
+    case 'quote':
+      return <QuoteScreen key={route.id} id={route.id} />
     case 'clients':
       return <ClientsScreen />
     case 'products':

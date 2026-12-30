@@ -1,7 +1,8 @@
 /**
  * Sample data for the demonstration build (`electron-vite build --mode demo`). On an
  * empty database it creates a fictitious company, clients, products, issued invoices
- * over the last weeks (some paid, one cancelled by a credit note) and one dated today.
+ * over the last weeks (some paid, one cancelled by a credit note) and one dated today,
+ * and a few quotes (one with two VAT rates, one to a client not subject to VAT).
  *
  * Everything goes through the real repositories and services, so numbers, snapshots,
  * and totals are exactly what real use produces. Every identifier is fictitious.
@@ -10,12 +11,13 @@
 
 import type Database from 'better-sqlite3'
 import { isCalendarDate } from '../../shared/dates'
-import type { InvoiceInput, PaymentMethod } from '../../shared/documents'
+import type { InvoiceInput, PaymentMethod, QuoteInput } from '../../shared/documents'
 import type { Product } from '../../shared/schemas'
 import { createClient } from '../repositories/client'
 import { getCompany, saveCompany } from '../repositories/company'
 import { createProduct } from '../repositories/product'
 import { createCreditNote, createInvoice, setInvoicePaid } from './invoices'
+import { createQuote } from './quotes'
 
 /** `iso` moved by `days` calendar days (UTC arithmetic, no time-zone drift). */
 function addDays(iso: string, days: number): string {
@@ -73,6 +75,13 @@ const INVOICES: DemoInvoice[] = [
   { client: 'Pharmacie El Amal', daysAgo: 6, paymentMethod: 'card', lines: [{ product: 'Frais de déplacement', quantityThousandths: 1000 }, { product: 'Formation des utilisateurs', quantityThousandths: 1000 }] }
 ]
 
+/** Listed oldest first so the quote numbers follow the dates. */
+const QUOTES: { client: string; daysAgo: number; lines: DemoLine[] }[] = [
+  { client: 'Pharmacie El Amal', daysAgo: 20, lines: [{ product: 'Licence logiciel de caisse', quantityThousandths: 3000 }, { product: 'Formation des utilisateurs', quantityThousandths: 2000 }, { product: 'Frais de déplacement', quantityThousandths: 1000 }] },
+  { client: 'Ferro Import GmbH', daysAgo: 9, lines: [{ product: 'Développement application web', quantityThousandths: 10000 }] },
+  { client: 'Mme Leïla Ben Salah', daysAgo: 2, lines: [{ product: 'Hébergement annuel', quantityThousandths: 1000 }, { product: 'Maintenance applicative mensuelle', quantityThousandths: 12000 }] }
+]
+
 /**
  * Seed the demo data on `today` (YYYY-MM-DD) when the database is empty — no company
  * profile and no invoice — and return `true`; otherwise change nothing and return
@@ -88,13 +97,17 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
     const clientIds = new Map<string, number>(CLIENTS.map((client) => [client.name, createClient(db, client).id]))
     const products = new Map<string, Product>(PRODUCTS.map((product) => [product.label, createProduct(db, product)]))
 
+    const productOf = (label: string): Product => {
+      const product = products.get(label)
+      if (product === undefined) throw new Error(`demo product missing: ${label}`)
+      return product
+    }
     const invoiceOf = (client: string, date: string, paymentMethod: PaymentMethod, lines: DemoLine[]): InvoiceInput => ({
       clientId: clientIds.get(client) ?? null,
       date,
       paymentMethod,
       lines: lines.map((line) => {
-        const product = products.get(line.product)
-        if (product === undefined) throw new Error(`demo product missing: ${line.product}`)
+        const product = productOf(line.product)
         return {
           description: product.label,
           quantityThousandths: line.quantityThousandths,
@@ -104,6 +117,23 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
         }
       })
     })
+    const quoteOf = (client: string, date: string, lines: DemoLine[]): QuoteInput => {
+      const clientId = clientIds.get(client)
+      if (clientId === undefined) throw new Error(`demo client missing: ${client}`)
+      return {
+        clientId,
+        date,
+        lines: lines.map((line) => {
+          const product = productOf(line.product)
+          return {
+            description: product.label,
+            quantityThousandths: line.quantityThousandths,
+            unitPriceMillimes: product.unitPriceMillimes,
+            vatRateBp: product.vatRateBp
+          }
+        })
+      }
+    }
 
     // Issue in date order, so the gapless numbers also follow the dates; the credit
     // note and the payments come after, on their own dates.
@@ -126,6 +156,8 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
       { product: 'Maintenance applicative mensuelle', quantityThousandths: 6000 },
       { product: 'Frais de déplacement', quantityThousandths: 1000 }
     ]))
+
+    for (const spec of QUOTES) createQuote(db, quoteOf(spec.client, addDays(today, -spec.daysAgo), spec.lines))
   })()
   return true
 }

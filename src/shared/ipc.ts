@@ -14,7 +14,11 @@ import type {
   InvoiceDocument,
   InvoiceInput,
   InvoiceListFilter,
-  InvoiceSummary
+  InvoiceSummary,
+  Quote,
+  QuoteInput,
+  QuoteListFilter,
+  QuoteSummary
 } from './documents'
 import type { DashboardSummary } from './dashboard'
 import type { MissingMention } from './mandatory-mentions'
@@ -100,6 +104,19 @@ export type IpcContract = {
   /** Saves the PDF where the user picks; the path, or `null` when cancelled. */
   'deliveryNotes:exportPdf': { input: { id: number; copy: boolean }; output: string | null }
 
+  'quotes:list': { input: QuoteListFilter; output: QuoteSummary[] }
+  'quotes:get': { input: IdInput; output: Quote | null }
+  /** Numbers the quote in the year of its date and saves it. */
+  'quotes:create': { input: QuoteInput; output: Quote }
+  /** Same checks; the number stays, so the date stays in its year. */
+  'quotes:update': { input: { id: number; data: QuoteInput }; output: Quote }
+  /** Gives the number back when it was the last one of its series. */
+  'quotes:delete': { input: IdInput; output: null }
+  /** The printable HTML of a quote, for the in-app preview. */
+  'quotes:previewHtml': { input: IdInput; output: string }
+  /** Saves the PDF where the user picks; the path, or `null` when cancelled. */
+  'quotes:exportPdf': { input: IdInput; output: string | null }
+
   /** Saves a backup where the user picks; the path, or `null` when cancelled. */
   'backup:create': { input: void; output: string | null }
   /** Replaces the database with a backup the user picks; `false` when cancelled. */
@@ -146,6 +163,13 @@ export const IPC_CHANNELS = [
   'deliveryNotes:delete',
   'deliveryNotes:previewHtml',
   'deliveryNotes:exportPdf',
+  'quotes:list',
+  'quotes:get',
+  'quotes:create',
+  'quotes:update',
+  'quotes:delete',
+  'quotes:previewHtml',
+  'quotes:exportPdf',
   'backup:create',
   'backup:restore'
 ] as const satisfies readonly Channel[]

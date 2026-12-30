@@ -102,6 +102,17 @@ describe('settings repository', () => {
     })
     expect(refused.error?.issues.map((issue) => issue.path)).toEqual([['deliveryNotePrefix']])
   })
+
+  it('defaults the quote prefix of an older format and refuses one shared with another series', () => {
+    expect(numberFormatSchema.parse({ invoicePrefix: '', creditNotePrefix: 'AV-', digits: 4 }).quotePrefix).toBe('DV-')
+    const refused = numberFormatSchema.safeParse({
+      invoicePrefix: '',
+      creditNotePrefix: 'AV-',
+      quotePrefix: 'BL-',
+      digits: 4
+    })
+    expect(refused.error?.issues.map((issue) => issue.path)).toEqual([['quotePrefix']])
+  })
 })
 
 describe('backup and restore (task 7.4)', () => {

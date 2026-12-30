@@ -9,6 +9,9 @@ export type Route =
   | { name: 'deliveryNotes' }
   | { name: 'deliveryNote'; id: number }
   | { name: 'newDeliveryNote' }
+  | { name: 'quotes' }
+  | { name: 'quote'; id: number }
+  | { name: 'newQuote' }
   | { name: 'clients' }
   | { name: 'products' }
   | { name: 'settings' }

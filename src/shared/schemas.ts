@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { parseTaxId } from './tax-id'
+import { CLIENT_TAX_ID, parseTaxId } from './tax-id'
 import { isValidVatRate, VAT_REGIMES, type VatRegime } from './tax-rules'
 
 /**
@@ -129,7 +129,8 @@ const optionalClientTaxId = z
 
 /**
  * A client (`client` table, `migrations/001_init.sql` 27-36). A Tunisian matricule
- * is normalized exactly like the company's; a foreign client keeps the identifier it
+ * is normalized like the company's, with any letter accepted as VAT and category
+ * code (`parseTaxId`'s `anyCodeLetters`); a foreign client keeps the identifier it
  * was given, trimmed but otherwise untouched, because no Tunisian rule describes
  * foreign numbers (RULES.md 14). A company client with no tax ID is accepted here on
  * purpose: `src/shared/mandatory-mentions.ts` is what refuses to issue such an
@@ -137,8 +138,8 @@ const optionalClientTaxId = z
  *
  * `vatRegistered` ("assujetti à la TVA", `migrations/003_client_vat_registered.sql`)
  * is what the user says. When absent it is read from a valid Tunisian matricule's
- * VAT code letter (A, B, D, P = subject; N = not subject), and is true without one.
- * An explicit value always wins, even when it differs from the code.
+ * VAT code letter (A, B, D, P = subject; N = not subject), and is true without one or
+ * with another letter. An explicit value always wins, even when it differs from the code.
  */
 export const clientInputSchema = z
   .object({
@@ -155,7 +156,7 @@ export const clientInputSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.type === 'foreign' || data.taxId === null) return
-    const parsed = parseTaxId(data.taxId)
+    const parsed = parseTaxId(data.taxId, CLIENT_TAX_ID)
     if (!parsed.ok) ctx.addIssue({ code: 'custom', path: ['taxId'], message: parsed.error })
   })
   .transform((data): ClientFields => {
@@ -163,9 +164,9 @@ export const clientInputSchema = z
     if (data.type === 'foreign' || data.taxId === null) return { ...data, vatRegistered }
     // Reaching this point means the refinement accepted the value, so re-parsing is
     // deterministic, exactly as in `taxIdSchema`.
-    const parsed = parseTaxId(data.taxId)
+    const parsed = parseTaxId(data.taxId, CLIENT_TAX_ID)
     return parsed.ok
-      ? { ...data, taxId: parsed.normalized, vatRegistered: data.vatRegistered ?? parsed.vatRegistered }
+      ? { ...data, taxId: parsed.normalized, vatRegistered: data.vatRegistered ?? parsed.vatRegistered ?? true }
       : { ...data, vatRegistered }
   })
 
@@ -335,6 +336,8 @@ export const numberFormatSchema = z
     creditNotePrefix: prefixSchema,
     /** Absent from formats saved before delivery notes existed: the default applies. */
     deliveryNotePrefix: prefixSchema.default('BL-'),
+    /** Absent from formats saved before quotes existed: the default applies. */
+    quotePrefix: prefixSchema.default('DV-'),
     digits: z
       .number({ message: 'digits must be a number' })
       .refine((value) => Number.isInteger(value) && value >= 1 && value <= 8, {
@@ -351,6 +354,14 @@ export const numberFormatSchema = z
     {
       path: ['deliveryNotePrefix'],
       message: 'delivery notes need a prefix of their own so their numbers cannot be confused with invoices'
+    }
+  )
+  .refine(
+    (format) =>
+      ![format.invoicePrefix, format.creditNotePrefix, format.deliveryNotePrefix].includes(format.quotePrefix),
+    {
+      path: ['quotePrefix'],
+      message: 'quotes need a prefix of their own so their numbers cannot be confused with other documents'
     }
   )
 

@@ -15,7 +15,7 @@ const format = formatDocumentNumber as unknown as (
 
 const RANGE_MESSAGE = 'document year must be a whole number between 2000 and 9999'
 const NUMBER_MESSAGE = 'document number must be a whole number greater than 0'
-const KIND_MESSAGE = 'document kind must be one of: invoice, credit_note, delivery_note'
+const KIND_MESSAGE = 'document kind must be one of: invoice, credit_note, delivery_note, quote'
 
 describe('formatDocumentNumber', () => {
   it('renders an invoice as year/number padded to four digits', () => {
@@ -29,6 +29,10 @@ describe('formatDocumentNumber', () => {
 
   it('renders a delivery note with the BL- prefix', () => {
     expect(formatDocumentNumber('delivery_note', 2026, 1)).toBe('BL-2026/0001')
+  })
+
+  it('renders a quote with the DV- prefix', () => {
+    expect(formatDocumentNumber('quote', 2026, 1)).toBe('DV-2026/0001')
   })
 
   it('pads to four digits and never pads where it is not needed', () => {
@@ -91,7 +95,7 @@ describe('formatDocumentNumber', () => {
   })
 
   it.each([
-    ['quote', 'a third kind nobody issues'],
+    ['order', 'a kind nobody issues'],
     ['Facture', 'a French label'],
     ['INVOICE', 'the right kind in upper case'],
     ['', 'an empty kind'],
@@ -106,14 +110,15 @@ describe('formatDocumentNumber', () => {
 
   it('names only the numbered series in the rejection message', () => {
     try {
-      format('quote', 2026, 1)
+      format('order', 2026, 1)
       expect.unreachable('an unknown kind must be rejected')
     } catch (error) {
       const message = (error as Error).message
       expect(message).toContain('invoice')
       expect(message).toContain('credit_note')
       expect(message).toContain('delivery_note')
-      expect(message).not.toContain('quote')
+      expect(message).toContain('quote')
+      expect(message).not.toContain('order')
     }
   })
 })

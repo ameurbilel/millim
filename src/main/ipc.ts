@@ -16,8 +16,14 @@ import type Database from 'better-sqlite3'
 import { writeFile } from 'node:fs/promises'
 import { z, ZodError } from 'zod'
 import { renderDeliveryNoteHtml } from '../shared/delivery-note-html'
-import { deliveryNoteListFilterSchema, invoiceListFilterSchema, type InvoiceDocument } from '../shared/documents'
+import {
+  deliveryNoteListFilterSchema,
+  invoiceListFilterSchema,
+  quoteListFilterSchema,
+  type InvoiceDocument
+} from '../shared/documents'
 import { renderInvoiceHtml } from '../shared/invoice-html'
+import { renderQuoteHtml } from '../shared/quote-html'
 import type {
   Channel,
   ChannelInput,
@@ -37,6 +43,7 @@ import {
 import { getCompany, saveCompany } from './repositories/company'
 import { getDeliveryNote, listDeliveryNotes, requireDeliveryNote } from './repositories/delivery-note'
 import { getInvoice, listInvoices, requireInvoice } from './repositories/invoice'
+import { getQuote, listQuotes, requireQuote } from './repositories/quote'
 import {
   createProduct,
   deleteProduct,
@@ -61,6 +68,7 @@ import {
   setInvoicePaid,
   updateInvoice
 } from './services/invoices'
+import { createQuote, deleteQuote, updateQuote } from './services/quotes'
 import { dashboardSummary } from './services/dashboard'
 import { readLogoDataUrl } from './services/logo'
 
@@ -123,6 +131,16 @@ function printableDeliveryNote(db: Database.Database, noteId: number, copy: bool
   return {
     fileName: `${documentNumberForFileName(note.numberText)}.pdf`,
     html: renderDeliveryNoteHtml(note, { copy, logoDataUrl: logo === null ? null : readLogoDataUrl(logo) })
+  }
+}
+
+/** The printed quote and its PDF file name, `DV-2026-0001.pdf`. */
+function printableQuote(db: Database.Database, quoteId: number): { fileName: string; html: string } {
+  const quote = requireQuote(db, quoteId)
+  const logo = quote.company.logoPath
+  return {
+    fileName: `${documentNumberForFileName(quote.numberText)}.pdf`,
+    html: renderQuoteHtml(quote, { logoDataUrl: logo === null ? null : readLogoDataUrl(logo) })
   }
 }
 
@@ -246,6 +264,26 @@ export function createHandlers(): Handlers {
       input: printInput,
       handle: (input, env) => {
         const { fileName, html } = printableDeliveryNote(env.db(), input.id, input.copy)
+        return exportPdf(env, fileName, html)
+      }
+    },
+
+    'quotes:list': { input: quoteListFilterSchema, handle: (input, env) => listQuotes(env.db(), input) },
+    'quotes:get': { input: idInput, handle: (input, env) => getQuote(env.db(), input.id) },
+    'quotes:create': { input: z.unknown(), handle: (input, env) => createQuote(env.db(), input) },
+    'quotes:update': { input: withData, handle: (input, env) => updateQuote(env.db(), input.id, input.data) },
+    'quotes:delete': {
+      input: idInput,
+      handle: (input, env) => {
+        deleteQuote(env.db(), input.id)
+        return null
+      }
+    },
+    'quotes:previewHtml': { input: idInput, handle: (input, env) => printableQuote(env.db(), input.id).html },
+    'quotes:exportPdf': {
+      input: idInput,
+      handle: (input, env) => {
+        const { fileName, html } = printableQuote(env.db(), input.id)
         return exportPdf(env, fileName, html)
       }
     },

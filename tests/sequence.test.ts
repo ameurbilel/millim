@@ -113,7 +113,7 @@ describe('peekNextNumber', () => {
   })
 
   it.each([
-    ['quote', 'a third kind'],
+    ['order', 'an unknown kind'],
     ['Facture', 'a French label'],
     ['INVOICE', 'the right kind in upper case'],
     ['', 'an empty kind'],
@@ -244,7 +244,7 @@ describe('takeNextNumber', () => {
   })
 
   it.each([
-    ['quote', 'a third kind'],
+    ['order', 'an unknown kind'],
     ['Facture', 'a French label'],
     ['INVOICE', 'the right kind in upper case'],
     ['', 'an empty kind'],

@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react'
 import { CLIENT_TYPES, clientInputSchema, type Client, type ClientInput, type ClientType } from '@shared/schemas'
-import { parseTaxId } from '@shared/tax-id'
+import { CLIENT_TAX_ID, parseTaxId } from '@shared/tax-id'
 import { ApiError, call, fieldErrors } from '../api'
 import { useAppData } from '../app-data'
 import { useI18n } from '../i18n'
@@ -62,13 +62,13 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
    */
   const [proposedVatCode, setProposedVatCode] = useState<string | null>(() => {
     if (client === null || client.type === 'foreign' || client.taxId === null) return null
-    const parsed = parseTaxId(client.taxId)
+    const parsed = parseTaxId(client.taxId, CLIENT_TAX_ID)
     return parsed.ok ? parsed.vatCode : null
   })
   /** Fields the schema rejected; each shows its own translated message (`clients.errors.<field>`). */
   const [invalid, setInvalid] = useState<Set<string>>(new Set())
   const [failure, setFailure] = useState<unknown>(null)
-  /** The backend refused the delete because an invoice references this client. */
+  /** The backend refused the delete because an invoice or a quote references this client. */
   const [referenced, setReferenced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -88,7 +88,7 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
 
   const tunisian = form.type !== 'foreign'
   const taxIdText = form.taxId.trim()
-  const parsedTaxId = tunisian && taxIdText !== '' ? parseTaxId(taxIdText) : null
+  const parsedTaxId = tunisian && taxIdText !== '' ? parseTaxId(taxIdText, CLIENT_TAX_ID) : null
 
   const taxIdError =
     parsedTaxId !== null && !parsedTaxId.ok ? t('clients.taxIdInvalid') : errorOf('taxId')
@@ -99,7 +99,11 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
   else if (form.type === 'company') taxIdHint = <span className={styles.warning}>{t('clients.taxIdRequiredForCompany')}</span>
   else taxIdHint = t('clients.taxIdFormat')
 
-  const vatFromTaxId = parsedTaxId !== null && parsedTaxId.ok ? parsedTaxId : null
+  /** The VAT status the matricule's code letter states; `null` for an unknown letter. */
+  const vatFromTaxId =
+    parsedTaxId !== null && parsedTaxId.ok && parsedTaxId.vatRegistered !== null
+      ? { vatCode: parsedTaxId.vatCode, vatRegistered: parsedTaxId.vatRegistered }
+      : null
 
   /**
    * A valid Tunisian matricule whose VAT code letter differs from the last one proposes
@@ -107,10 +111,11 @@ export function ClientForm({ client, onClose, onChanged }: Props): JSX.Element {
    */
   const proposeVatStatus = (type: ClientType, taxId: string): void => {
     if (type === 'foreign' || taxId.trim() === '') return
-    const parsed = parseTaxId(taxId)
+    const parsed = parseTaxId(taxId, CLIENT_TAX_ID)
     if (!parsed.ok || parsed.vatCode === proposedVatCode) return
     setProposedVatCode(parsed.vatCode)
-    set('vatRegistered', parsed.vatRegistered)
+    // An unknown code letter states no status: the checkbox keeps the user's choice.
+    if (parsed.vatRegistered !== null) set('vatRegistered', parsed.vatRegistered)
   }
 
   const save = async (): Promise<void> => {

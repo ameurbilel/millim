@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseTaxId } from '../src/shared/tax-id'
+import { clientInputSchema, companyInputSchema } from '../src/shared/schemas'
+import { CLIENT_TAX_ID, parseTaxId } from '../src/shared/tax-id'
 
 const caseOne = parseTaxId('430900X A/M/000')
 
@@ -196,5 +197,72 @@ describe('parseTaxId', () => {
     const result = parseTaxId(input)
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error).toContain(message)
+  })
+})
+
+describe('parseTaxId for a client (any code letter)', () => {
+  it.each([
+    ['1234567X/Z/Q/000', '1234567X/Z/Q/000', 'Z', 'Q'],
+    ['430900x e x 001', '0430900X/E/X/001', 'E', 'X'],
+    ['430900XIO000', '0430900X/I/O/000', 'I', 'O'],
+  ])('accepts "%s" as %s', (input, normalized, vatCode, categoryCode) => {
+    const result = parseTaxId(input, CLIENT_TAX_ID)
+    if (!result.ok) throw new Error(`"${input}" should parse, got: ${result.error}`)
+    expect(result.normalized).toBe(normalized)
+    expect(result.vatCode).toBe(vatCode)
+    expect(result.categoryCode).toBe(categoryCode)
+  })
+
+  it('states no VAT status for an unknown VAT code letter', () => {
+    const result = parseTaxId('1234567X/Z/M/000', CLIENT_TAX_ID)
+    expect(result.ok && result.vatRegistered).toBeNull()
+  })
+
+  it.each([
+    ['A', true],
+    ['N', false],
+  ])('still reads VAT code %s as vatRegistered %s', (vatCode, expected) => {
+    const result = parseTaxId(`1234567X/${vatCode}/Q/000`, CLIENT_TAX_ID)
+    expect(result.ok && result.vatRegistered).toBe(expected)
+  })
+
+  it.each([
+    ['43090X/Z/Q/000', 'must start with 6 or 7 digits'],
+    ['1234567/Z/Q/000', 'category code letter must be a letter A-Z, found "0"'],
+    ['1234567X/1/Q/000', 'VAT code letter must be a letter A-Z, found "1"'],
+    ['1234567X/Z/2/000', 'category code letter must be a letter A-Z, found "2"'],
+    ['1234567X/Z', 'category code letter must be a letter A-Z, found nothing'],
+    ['1234567X/Z/Q/00', 'establishment number must be exactly 3 digits'],
+    ['1234567X-Z/Q/000', 'only digits, letters, spaces and slashes are allowed'],
+  ])('keeps the shape: rejects "%s"', (input, message) => {
+    const result = parseTaxId(input, CLIENT_TAX_ID)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain(message)
+  })
+})
+
+describe('matricule letters: client versus company', () => {
+  const base = { name: 'Société Zeta', address: 'Sfax' }
+
+  it('saves a client matricule with any code letters, normalized', () => {
+    const client = clientInputSchema.parse({ ...base, type: 'company', taxId: '1234567x z q 000' })
+    expect(client.taxId).toBe('1234567X/Z/Q/000')
+    // No status stated by the letter: subject to VAT unless the user says otherwise.
+    expect(client.vatRegistered).toBe(true)
+    expect(clientInputSchema.parse({ ...base, type: 'company', taxId: '1234567X/Z/Q/000', vatRegistered: false }).vatRegistered).toBe(false)
+  })
+
+  it('still proposes the VAT status of a known code letter for a client', () => {
+    expect(clientInputSchema.parse({ ...base, type: 'company', taxId: '1234567X/N/Q/000' }).vatRegistered).toBe(false)
+  })
+
+  it('refuses a client matricule with the wrong shape', () => {
+    const result = clientInputSchema.safeParse({ ...base, type: 'company', taxId: '1234567X/Z/Q' })
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['taxId']])
+  })
+
+  it('keeps the company matricule to the known code letters', () => {
+    const result = companyInputSchema.safeParse({ legalName: 'Atelier', address: 'Tunis', vatRegime: 'real', taxId: '1234567X/Z/Q/000' })
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['taxId']])
   })
 })

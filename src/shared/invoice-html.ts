@@ -10,6 +10,7 @@
 import { numberToFrenchWords } from './amount-words'
 import { formatDateFr } from './dates'
 import type { ClientSnapshot, CompanySnapshot, DocumentLine, InvoiceDocument, PaymentMethod } from './documents'
+import type { VatGroup } from './invoice-calc'
 import { basisPointsToPercent, formatMillimes } from './money'
 
 export type InvoiceHtmlOptions = { copy: boolean; logoDataUrl: string | null }
@@ -173,8 +174,9 @@ ${rows}
 </table>`
 }
 
-function vatRecap(document: InvoiceDocument): string {
-  const rows = document.vatGroups
+/** The "Récapitulatif TVA" table: one row per rate (also printed by the quote). */
+export function vatRecap(vatGroups: VatGroup[]): string {
+  const rows = vatGroups
     .map(
       (group) =>
         `<tr><td>${percent(group.rateBp)}</td><td class="num">${formatMillimes(group.baseHt)}</td><td class="num">${formatMillimes(group.vat)}</td></tr>`
@@ -191,22 +193,28 @@ ${rows}
 </div>`
 }
 
-function totalsTable(document: InvoiceDocument, noVat: boolean, ht: string): string {
-  const { amounts } = document
-  const row = (label: string, value: number, className = ''): string =>
-    `<tr${className === '' ? '' : ` class="${className}"`}><th>${label}</th><td class="num">${formatMillimes(value)}</td></tr>`
-  const rows = [
-    row(`Total${ht}`, amounts.totalHt),
-    noVat ? '' : row('Total TVA', amounts.totalVat),
-    noVat ? '' : row('Total TTC', amounts.totalTtc),
-    amounts.stampDuty === 0 ? '' : row('Timbre fiscal', amounts.stampDuty),
-    // Shown with its sign reversed so that the rows add up to the net to pay.
-    amounts.withholding === 0 ? '' : row('Retenue à la source', -amounts.withholding),
-    row('NET À PAYER', amounts.netToPay, 'net')
-  ]
+/** One row of the totals table; `net` marks the bold amount due. */
+export const totalRow = (label: string, value: number, className = ''): string =>
+  `<tr${className === '' ? '' : ` class="${className}"`}><th>${label}</th><td class="num">${formatMillimes(value)}</td></tr>`
+
+/** The totals table around `rows` (already rendered by `totalRow`, blanks skipped). */
+export function totalsTableOf(rows: string[]): string {
   return `<table class="totals"><tbody>
 ${rows.filter((value) => value !== '').join('\n')}
 </tbody></table>`
+}
+
+function totalsTable(document: InvoiceDocument, noVat: boolean, ht: string): string {
+  const { amounts } = document
+  return totalsTableOf([
+    totalRow(`Total${ht}`, amounts.totalHt),
+    noVat ? '' : totalRow('Total TVA', amounts.totalVat),
+    noVat ? '' : totalRow('Total TTC', amounts.totalTtc),
+    amounts.stampDuty === 0 ? '' : totalRow('Timbre fiscal', amounts.stampDuty),
+    // Shown with its sign reversed so that the rows add up to the net to pay.
+    amounts.withholding === 0 ? '' : totalRow('Retenue à la source', -amounts.withholding),
+    totalRow('NET À PAYER', amounts.netToPay, 'net')
+  ])
 }
 
 function paymentBlock(document: InvoiceDocument): string {
@@ -256,7 +264,7 @@ ${documentBlock(document, options.copy)}
 ${clientBlock(document.client)}
 ${linesTable(document.lines, showDiscount, !noVat, ht)}
 <div class="summary">
-${noVat ? '' : vatRecap(document)}
+${noVat ? '' : vatRecap(document.vatGroups)}
 ${totalsTable(document, noVat, ht)}
 </div>
 <p class="words">${wordsIntro} <strong>${numberToFrenchWords(Math.abs(document.amounts.netToPay))}</strong></p>

@@ -69,7 +69,8 @@ const SELECT_HIGHEST_NUMBER: Record<SequenceKind, string> = {
   invoice: "SELECT MAX(number) AS highest FROM invoice WHERE kind = 'invoice' AND year = @year AND status = 'issued'",
   credit_note:
     "SELECT MAX(number) AS highest FROM invoice WHERE kind = 'credit_note' AND year = @year AND status = 'issued'",
-  delivery_note: 'SELECT MAX(number) AS highest FROM delivery_note WHERE year = @year'
+  delivery_note: 'SELECT MAX(number) AS highest FROM delivery_note WHERE year = @year',
+  quote: 'SELECT MAX(number) AS highest FROM quote WHERE year = @year'
 }
 
 // Only the last number handed out is given back; any other deleted number stays a gap.
@@ -162,8 +163,11 @@ function numberRow(db: Database.Database, id: number, kind: DocumentKind, data: 
   })
 }
 
-/** Give the deleted number of `kind` back when it was the last one handed out; else leave a gap. */
-function releaseNumber(db: Database.Database, kind: SequenceKind, year: number, number: number): void {
+/**
+ * Give the deleted number of `kind` back when it was the last one handed out; else leave
+ * a gap. Runs inside the caller's transaction, after the document's row is deleted.
+ */
+export function releaseNumber(db: Database.Database, kind: SequenceKind, year: number, number: number): void {
   const { highest } = db.prepare(SELECT_HIGHEST_NUMBER[kind]).get({ year }) as { highest: number | null }
   db.prepare(RELEASE_NUMBER).run({ kind, year, number, highest: highest ?? 0 })
 }

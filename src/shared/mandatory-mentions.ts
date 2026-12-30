@@ -11,7 +11,7 @@
  */
 
 import { isValidVatRate } from './tax-rules'
-import { parseTaxId } from './tax-id'
+import { CLIENT_TAX_ID, parseTaxId } from './tax-id'
 import { isCalendarDate } from './dates'
 
 export type DraftInvoice = {
@@ -137,7 +137,8 @@ export function checkMandatoryMentions(
       // A foreign client has no Tunisian matricule fiscal, so any non-empty text is kept.
       // TODO(LEGAL): which foreign identification, if any, must appear on the invoice?
     } else {
-      const clientTaxId = parseTaxId(draft.client.taxId)
+      // Same shape as the supplier's, but any VAT and category code letter (schemas.ts).
+      const clientTaxId = parseTaxId(draft.client.taxId, CLIENT_TAX_ID)
       if (!clientTaxId.ok) {
         missing.push(
           mention(

@@ -468,6 +468,26 @@ describe('deleteClient', () => {
     )
   })
 
+  it('refuses to delete a client a quote references, naming invoices and quotes', () => {
+    const created = createClient(db, INPUT)
+    const insertQuote = db.prepare(
+      `INSERT INTO quote (year, number, number_text, date, client_id, company_snapshot, client_snapshot,
+                          total_ht, total_vat, total_ttc, created_at)
+       VALUES (2026, @number, 'DV', '2026-12-20', @clientId, '{}', '{}', 0, 0, 0, '2026-12-20T00:00:00.000Z')`
+    )
+    insertQuote.run({ number: 1, clientId: created.id })
+
+    expect(() => deleteClient(db, created.id)).toThrow(
+      'cannot delete client "Atelier Ferraille SARL" (id 1): 1 quote references it'
+    )
+    insertQuote.run({ number: 2, clientId: created.id })
+    insertDraftInvoice(created.id)
+    expect(() => deleteClient(db, created.id)).toThrow(
+      'cannot delete client "Atelier Ferraille SARL" (id 1): 1 invoice and 2 quotes reference it'
+    )
+    expect(clientCount()).toBe(1)
+  })
+
   it('throws when no client has that id', () => {
     expect(() => deleteClient(db, 3)).toThrow(/no client with id 3/)
     expect(clientCount()).toBe(0)

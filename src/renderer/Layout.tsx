@@ -10,12 +10,13 @@ const NAV: { route: Route['name']; key: string }[] = [
   { route: 'dashboard', key: 'nav.dashboard' },
   { route: 'invoices', key: 'nav.invoices' },
   { route: 'deliveryNotes', key: 'nav.deliveryNotes' },
+  { route: 'quotes', key: 'nav.quotes' },
   { route: 'clients', key: 'nav.clients' },
   { route: 'products', key: 'nav.products' },
   { route: 'settings', key: 'nav.settings' }
 ]
 
-/** Invoice screens belong to the "Invoices" entry of the sidebar, delivery-note screens to theirs. */
+/** Invoice screens belong to the "Invoices" entry of the sidebar, delivery-note and quote screens to theirs. */
 const SECTION: Record<Route['name'], Route['name']> = {
   dashboard: 'dashboard',
   invoices: 'invoices',
@@ -24,6 +25,9 @@ const SECTION: Record<Route['name'], Route['name']> = {
   deliveryNotes: 'deliveryNotes',
   deliveryNote: 'deliveryNotes',
   newDeliveryNote: 'deliveryNotes',
+  quotes: 'quotes',
+  quote: 'quotes',
+  newQuote: 'quotes',
   clients: 'clients',
   products: 'products',
   settings: 'settings'

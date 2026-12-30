@@ -221,6 +221,7 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
   const [invoicePrefix, setInvoicePrefix] = useState(numbering.invoicePrefix)
   const [creditNotePrefix, setCreditNotePrefix] = useState(numbering.creditNotePrefix)
   const [deliveryNotePrefix, setDeliveryNotePrefix] = useState(numbering.deliveryNotePrefix)
+  const [quotePrefix, setQuotePrefix] = useState(numbering.quotePrefix)
   const [digits, setDigits] = useState(String(numbering.digits))
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<unknown>(null)
@@ -232,20 +233,23 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
         invoicePrefix,
         creditNotePrefix,
         deliveryNotePrefix,
+        quotePrefix,
         digits: /^\d+$/.test(digits.trim()) ? Number(digits.trim()) : Number.NaN
       }),
-    [invoicePrefix, creditNotePrefix, deliveryNotePrefix, digits]
+    [invoicePrefix, creditNotePrefix, deliveryNotePrefix, quotePrefix, digits]
   )
 
   const localErrors: Record<string, string> = {}
   if (!check.success) {
     const samePrefix = invoicePrefix.trim() === creditNotePrefix.trim()
     const deliveryNoteSame = [invoicePrefix.trim(), creditNotePrefix.trim()].includes(deliveryNotePrefix.trim())
+    const quoteSame = [invoicePrefix.trim(), creditNotePrefix.trim(), deliveryNotePrefix.trim()].includes(quotePrefix.trim())
     for (const issue of check.error.issues) {
       const key = issue.path.join('.')
       if (key === 'digits') localErrors.digits ??= t('settings.numbering.digitsInvalid')
       else if (key === 'creditNotePrefix' && samePrefix) localErrors.creditNotePrefix ??= t('settings.numbering.prefixSame')
       else if (key === 'deliveryNotePrefix' && deliveryNoteSame) localErrors.deliveryNotePrefix ??= t('settings.numbering.deliveryNotePrefixSame')
+      else if (key === 'quotePrefix' && quoteSame) localErrors.quotePrefix ??= t('settings.numbering.quotePrefixSame')
       else localErrors[key] ??= t('settings.numbering.prefixInvalid')
     }
   }
@@ -300,6 +304,9 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
           <Field label={t('settings.numbering.deliveryNotePrefix')} error={errorOf('deliveryNotePrefix')}>
             {prefixInput(deliveryNotePrefix, setDeliveryNotePrefix)}
           </Field>
+          <Field label={t('settings.numbering.quotePrefix')} error={errorOf('quotePrefix')}>
+            {prefixInput(quotePrefix, setQuotePrefix)}
+          </Field>
           <Field label={t('settings.numbering.digits')} error={errorOf('digits')} hint={t('settings.numbering.digitsHint')}>
             {(id, invalid) => (
               <TextInput
@@ -333,6 +340,10 @@ function NumberingSection({ numbering }: { numbering: NumberFormat }): JSX.Eleme
               <span>
                 {t('settings.numbering.previewDeliveryNote')}{' '}
                 <code dir="ltr">{formatDocumentNumber('delivery_note', year, 1, check.data)}</code>
+              </span>
+              <span>
+                {t('settings.numbering.previewQuote')}{' '}
+                <code dir="ltr">{formatDocumentNumber('quote', year, 1, check.data)}</code>
               </span>
             </span>
           ) : (

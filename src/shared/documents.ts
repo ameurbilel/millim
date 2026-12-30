@@ -236,6 +236,108 @@ export const deliveryNoteListFilterSchema = z.object({
 
 export type DeliveryNoteListFilter = z.input<typeof deliveryNoteListFilterSchema>
 
+/**
+ * One line of a quote: article, quantity, unit price excl. VAT and the VAT rate the
+ * totals use (`null` when the quote charges no VAT). No discount: the printed quote
+ * shows unit price x quantity = total price.
+ */
+const quoteLineSchema = z.object({
+  description: z.string().trim().min(1, { message: 'the article is required' }),
+  quantityThousandths: z.number().refine((value) => Number.isSafeInteger(value) && value > 0, {
+    message: 'quantity must be greater than 0, in thousandths'
+  }),
+  unitPriceMillimes: z.number().refine((value) => Number.isSafeInteger(value) && value >= 0, {
+    message: 'unit price must be a whole, non-negative number of millimes'
+  }),
+  vatRateBp: z
+    .number()
+    .refine((value) => Number.isInteger(value) && value >= 0 && value <= 10000, {
+      message: 'VAT rate must be a whole number of basis points between 0 and 10000'
+    })
+    .nullable()
+})
+
+/**
+ * What the quote editor saves. A quote (devis) is not an invoice: no Article 18
+ * mention, no stamp duty and no withholding. It needs a client and at least one line.
+ * Its number comes from its own series (`sequence` kind 'quote') in the year of `date`,
+ * so an edit keeps the date in that year, like an invoice.
+ */
+export const quoteInputSchema = z.object({
+  clientId: positiveId,
+  date: invoiceDate,
+  lines: z
+    .array(quoteLineSchema)
+    .min(1, { message: 'a quote needs at least one line' })
+    .max(500, { message: 'a quote holds at most 500 lines' })
+})
+
+export type QuoteInput = z.input<typeof quoteInputSchema>
+export type QuoteFields = z.output<typeof quoteInputSchema>
+
+export type QuoteLine = {
+  position: number
+  description: string
+  quantityThousandths: number
+  unitPriceMillimes: number
+  vatRateBp: number | null
+  lineTotalHt: number
+}
+
+/** A quote's totals: no stamp duty and no withholding, so the total due is `totalTtc`. */
+export type QuoteAmounts = {
+  totalHt: number
+  totalVat: number
+  totalTtc: number
+}
+
+/**
+ * A quote with everything needed to show or print it. `company` and `client` are the
+ * snapshots taken at the last save, like an invoice's.
+ */
+export type Quote = {
+  id: number
+  year: number
+  number: number
+  /** e.g. `DV-2026/0001`. */
+  numberText: string
+  date: string
+  clientId: number
+  company: CompanySnapshot
+  client: ClientSnapshot
+  /** The supplier's regime, from the snapshot. */
+  vatRegime: VatRegime
+  /** `documentChargesVat(vatRegime, client.vatRegistered)`, as for an invoice. */
+  chargesVat: boolean
+  lines: QuoteLine[]
+  vatGroups: VatGroup[]
+  amounts: QuoteAmounts
+  /** Same meaning as `InvoiceDocument.isLatestNumber`, in the quote series. */
+  isLatestNumber: boolean
+  createdAt: string
+}
+
+/** One row of the quote list. */
+export type QuoteSummary = {
+  id: number
+  numberText: string
+  date: string
+  clientId: number
+  clientName: string
+  totalTtc: number
+}
+
+/** Filters of the quote list. Absent means "any". */
+export const quoteListFilterSchema = z.object({
+  /** The year of the number. */
+  year: z.number().int().min(MIN_YEAR).max(MAX_YEAR).optional(),
+  clientId: positiveId.optional(),
+  /** Matches the quote number or the client name. */
+  search: z.string().trim().max(100).optional()
+})
+
+export type QuoteListFilter = z.input<typeof quoteListFilterSchema>
+
 /** One row of the invoice list. */
 export type InvoiceSummary = {
   id: number

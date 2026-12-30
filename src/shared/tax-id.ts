@@ -9,6 +9,12 @@
  * No control-key arithmetic is checked: none of our sources gives the algorithm,
  * and inventing one is forbidden (RULES.md 14). This module only checks the shape
  * and reads the VAT code letter.
+ *
+ * A client's matricule keeps the same shape but its VAT code and category code may be
+ * any letter A-Z (`anyCodeLetters`, human decision 2026-12-30): matricules with codes
+ * outside the lists below exist on clients' documents. The company's own matricule
+ * stays checked against the lists, because its VAT code decides whether it may invoice
+ * under the real VAT regime.
  */
 
 export type TaxIdParseResult =
@@ -26,11 +32,23 @@ export type TaxIdParseResult =
       compact: string
       /** The 8 characters a client is usually asked for: digits + key letter. */
       short: string
-      vatRegistered: boolean
+      /**
+       * Read from the VAT code letter; `null` when the letter is none of the known codes,
+       * which only `anyCodeLetters` lets through.
+       */
+      vatRegistered: boolean | null
       /** True for establishment "000", the main establishment. */
       isHeadOffice: boolean
     }
   | { ok: false; error: string }
+
+export type TaxIdParseOptions = {
+  /** Accept any letter A-Z as VAT code and category code (client matricules). */
+  anyCodeLetters?: boolean
+}
+
+/** How every client matricule is parsed: same shape, any VAT and category code letter. */
+export const CLIENT_TAX_ID: TaxIdParseOptions = { anyCodeLetters: true }
 
 const reject = (error: string): TaxIdParseResult => ({ ok: false, error })
 
@@ -61,9 +79,11 @@ const CATEGORY_CODE_LETTERS = Object.keys(CATEGORY_CODES).join(', ')
  * Rejected: empty text, characters other than digits, letters, spaces and slashes,
  * a digit run that is not 6 or 7 long, a key letter that is not a single A-Z, a VAT
  * code letter outside A, B, D, P, N, a category code letter outside M, C, P, N, E,
- * and an establishment number that is not exactly 3 digits.
+ * and an establishment number that is not exactly 3 digits. With `anyCodeLetters`
+ * the two code letters only need to be letters A-Z.
  */
-export function parseTaxId(input: string): TaxIdParseResult {
+export function parseTaxId(input: string, options: TaxIdParseOptions = {}): TaxIdParseResult {
+  const anyCodeLetters = options.anyCodeLetters === true
   const text = input.trim()
   if (text === '') return reject('matricule fiscal is empty')
 
@@ -94,18 +114,18 @@ export function parseTaxId(input: string): TaxIdParseResult {
   rest = rest.slice(1)
 
   const vatCode = rest.charAt(0)
-  const vatRegistered = VAT_BY_CODE[vatCode]
-  if (vatRegistered === undefined) {
+  const vatRegistered = VAT_BY_CODE[vatCode] ?? null
+  if (anyCodeLetters ? !/^[A-Z]$/.test(vatCode) : vatRegistered === null) {
     return reject(
-      `matricule fiscal "${text}": VAT code letter must be one of ${VAT_CODE_LETTERS}, found ${vatCode === '' ? 'nothing' : `"${vatCode}"`}`,
+      `matricule fiscal "${text}": VAT code letter must be ${anyCodeLetters ? 'a letter A-Z' : `one of ${VAT_CODE_LETTERS}`}, found ${vatCode === '' ? 'nothing' : `"${vatCode}"`}`,
     )
   }
   rest = rest.slice(1)
 
   const categoryCode = rest.charAt(0)
-  if (CATEGORY_CODES[categoryCode] === undefined) {
+  if (anyCodeLetters ? !/^[A-Z]$/.test(categoryCode) : CATEGORY_CODES[categoryCode] === undefined) {
     return reject(
-      `matricule fiscal "${text}": category code letter must be one of ${CATEGORY_CODE_LETTERS}, found ${categoryCode === '' ? 'nothing' : `"${categoryCode}"`}`,
+      `matricule fiscal "${text}": category code letter must be ${anyCodeLetters ? 'a letter A-Z' : `one of ${CATEGORY_CODE_LETTERS}`}, found ${categoryCode === '' ? 'nothing' : `"${categoryCode}"`}`,
     )
   }
   rest = rest.slice(1)

@@ -39,6 +39,9 @@ French.
 - **Delivery notes** (`BL-2026/0001`): saving an invoice creates its delivery note, and
   creating a delivery note creates its invoice. The note lists the goods and quantities
   without prices.
+- **Quotes** (*devis*, `DV-2026/0001`): article, quantity, unit price and total price per
+  line, VAT summary and total incl. VAT; editable and deletable, printed and exported to PDF
+  like invoices. A quote is not an invoice: no stamp duty, withholding or net to pay.
 - **Printing**: preview in the app and export to PDF (A4), with the company logo, the
   Article 18 mentions, a VAT summary per rate, the total in words ("Arrêtée la présente
   facture à la somme de …") and an optional "DUPLICATA" copy mark.
@@ -62,13 +65,15 @@ French.
   invoice and delivery-note counts, unpaid invoices with the amount to collect, the latest
   documents and the oldest unpaid invoices.
 - **Clients and products**: the *matricule fiscal* is checked and normalized
-  (`1234567X/A/M/000`); foreign clients take a free identifier. Products hold a label, unit,
-  price and VAT rate.
+  (`1234567X/A/M/000`); a client's VAT code and category code may be any letter, the
+  company's must be a known code. Foreign clients take a free identifier. Products hold a
+  label, unit, price and VAT rate.
 - **Invoice editor**: searchable client and product fields (case- and accent-insensitive,
   also by matricule), live totals, validation of every required mention before saving.
 - **Payments**: mark an invoice paid on a date, filter unpaid invoices, choose a payment
   method (transfer, cheque, cash, card, bill of exchange, other).
-- **Invoice list** filtered by year, status, type and client, with search by number or client.
+- **Invoice list** filtered by year, status, type and client, with search by number or client;
+  delivery-note and quote lists by year, with search.
 - **Settings**: company profile and logo, tax rules, numbering prefixes and digits, backup
   and restore. The language buttons (Français / العربية) are at the bottom of the sidebar.
 
