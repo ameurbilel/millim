@@ -125,6 +125,23 @@ describe('checkMandatoryMentions', () => {
     )
   })
 
+  it.each(['company', 'individual'] as const)(
+    'accepts a %s client matricule with any code letters (1234567X/Z/Q/000)',
+    (type) => {
+      expect(codes(draft({ client: { type, taxId: '1234567X/Z/Q/000' } }))).toEqual([])
+    },
+  )
+
+  it('still reports CLIENT_TAX_ID_INVALID for a client matricule with a digit as a code letter', () => {
+    expect(codes(draft({ client: { type: 'company', taxId: '1234567X/Z/1/000' } }))).toEqual([
+      'CLIENT_TAX_ID_INVALID',
+    ])
+  })
+
+  it('keeps the supplier matricule to the known code letters', () => {
+    expect(codes(draft({ supplier: { taxId: '1234567X/Z/Q/000' } }))).toEqual(['SUPPLIER_TAX_ID_INVALID'])
+  })
+
   it('accepts any non-empty foreign client tax ID without parsing it', () => {
     expect(codes(draft({ client: { type: 'foreign', taxId: 'FR12345678901' } }))).toEqual([])
   })
