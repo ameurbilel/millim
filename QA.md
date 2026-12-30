@@ -104,7 +104,8 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
       Prix unitaire HT, TVA, Prix total HT; totals show Total HT, Total TVA and Total TTC, with
       no stamp duty, payment method or discount.
 - [ ] Save: the quote opens numbered `DV-<year>/0001`; Aperçu shows Article | Quantité |
-      Prix unitaire HT | Prix total HT, the VAT recap, Total TTC and the amount in words.
+      Prix unitaire HT | Prix total HT, the VAT recap, Total TTC and the amount in words, at once
+      (under Wine the frame stayed blank until the page scrolled).
 - [ ] Exporter en PDF offers `DV-<year>-0001.pdf` and writes a readable A4 PDF.
 - [ ] For a client not subject to VAT: no VAT column, "Prix unitaire" / "Prix total", one Total line.
 - [ ] Modifier keeps the number; a date in another year is refused.
