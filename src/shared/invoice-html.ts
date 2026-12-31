@@ -94,6 +94,9 @@ th { font-size: 8.5pt; font-weight: 700; background: #eee; border-block: 0.8pt s
 .footer { position: fixed; inset-block-end: 8mm; inset-inline: 16mm; padding-block-start: 2mm; border-block-start: 0.6pt solid #000; text-align: center; font-size: 8pt; color: #333 }
 .watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 10 }
 .watermark span { transform: rotate(-35deg); font-size: 110pt; font-weight: 700; letter-spacing: 8pt; color: #000; opacity: 0.08 }
+.signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; margin-block-start: 8mm; break-inside: avoid; page-break-inside: avoid }
+.signature { min-block-size: 30mm; padding: 2mm 3mm; border: 0.8pt solid #000 }
+.signature h2 { margin: 0; font-size: 9pt; font-weight: 700 }
 `
 
 export function supplierBlock(company: CompanySnapshot | null, logoDataUrl: string | null): string {
@@ -217,6 +220,12 @@ function totalsTable(document: InvoiceDocument, noVat: boolean, ht: string): str
   ])
 }
 
+const SIGNATURE_LABELS = ['Signature client', 'Signature livreur', 'Signature Sce']
+
+/** Three empty boxes, side by side, to sign the printed invoice or delivery note. */
+export const signatureBlock = (): string =>
+  `<section class="signatures">${SIGNATURE_LABELS.map((label) => `<div class="signature"><h2>${label}</h2></div>`).join('')}</section>`
+
 function paymentBlock(document: InvoiceDocument): string {
   const rib = document.company?.rib ?? null
   const items = [
@@ -270,6 +279,7 @@ ${totalsTable(document, noVat, ht)}
 <p class="words">${wordsIntro} <strong>${numberToFrenchWords(Math.abs(document.amounts.netToPay))}</strong></p>
 ${paymentBlock(document)}
 ${flatRateNote ? '<p class="note">Fournisseur soumis au régime forfaitaire : TVA non facturée.</p>' : ''}
+${creditNote ? '' : signatureBlock()}
 </main>
 </body>
 </html>

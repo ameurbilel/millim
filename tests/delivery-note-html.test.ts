@@ -49,6 +49,11 @@ const text = (html: string): string =>
     .replace(/\s+/g, ' ')
 
 describe('renderDeliveryNoteHtml', () => {
+  it('ends with the three signature boxes, after the lines', () => {
+    const page = text(renderDeliveryNoteHtml(deliveryNote(), { copy: false, logoDataUrl: null }))
+    expect(page).toMatch(/Câble 2,5 Signature client Signature livreur Signature Sce $/)
+  })
+
   it("prints the client's phone only when the client has one", () => {
     const note = deliveryNote()
     for (const phone of [null, '', '   ']) {

@@ -154,6 +154,12 @@ describe('renderInvoiceHtml', () => {
       'Arrêté le présent avoir à la somme de : quatre cent soixante-dix-huit dinars et cinq cent cinquante et un millimes'
     )
     expect(page).not.toContain('moins')
+    expect(page).not.toContain('Signature')
+  })
+
+  it('ends with the three signature boxes, after the payment details', () => {
+    const page = text(render(issuedInvoice()))
+    expect(page).toMatch(/Coordonnées bancaires \(RIB\) : .* Signature client Signature livreur Signature Sce $/)
   })
 
   it('shows the DUPLICATA watermark and label only on a copy', () => {

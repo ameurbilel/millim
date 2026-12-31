@@ -80,6 +80,8 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] Supprimer on an older invoice warns that its number will be missing from the series.
 - [ ] An invoice cancelled by a credit note shows neither Modifier nor Supprimer until the credit
       note is deleted.
+- [ ] The invoice PDF ends with three empty boxes: "Signature client", "Signature livreur",
+      "Signature Sce"; a credit note's PDF has none.
 
 ## 4a. Tableau de bord
 
@@ -94,6 +96,7 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 - [ ] "Bons de livraison" → "Nouveau bon de livraison" → save: the note and its invoice are both created.
 - [ ] The delivery note shows the date, the supplier and client names and addresses, and each
       numbered designation with its quantity — no price, VAT, total or invoice number.
+- [ ] The delivery note ends with the same three signature boxes.
 - [ ] Modifier on the delivery note edits its invoice; the note follows (same BL number).
 - [ ] Supprimer on the delivery note says the invoice is deleted too; both disappear.
 - [ ] Settings → Numérotation: the delivery-note prefix changes the next BL number.

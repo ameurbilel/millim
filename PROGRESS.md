@@ -8,8 +8,8 @@ Plan: `docs/PLAN.md`. Rules: `RULES.md`.
 - Phase: 8 (packaging) — phases 2 to 7 done on 2026-12-20; phase 9 (El Fatoora) not started on purpose (human prerequisites).
 - Gates 2 and 6 are recorded as PENDING HUMAN REVIEW: the human asked to build through to phase 8 with recommended decisions, so the agent did not stop at them. Review the decisions listed under `### 2.4-8.3` before real use.
 - Gate 1 is still provisional: the phase 1 calculations have never been compared with real invoices from the accountant. That check, and the Gate 6 comparison of the PDF with the legal table, are REQUIRED before real use.
-- Last completed task: release 0.3.0 for Windows. See `### Release 0.3.0`.
-- Blocked: none. Two unsigned Windows builds of 0.3.0 (everything up to 2.13) are in `~/Downloads/Millim-0.3.0/`: `Millim-Setup-0.3.0.exe` (empty, real use) and `Millim-Demo-Setup-0.3.0.exe`, checksums in `SHA256SUMS.txt`; `dist/` was deleted. The 0.2.x builds in `~/Downloads/Millim-0.2.0/` and `~/Downloads/Millim-0.2.1/` are superseded. No Linux build of 0.2.x or 0.3.x was made. See `QA.md` → Editions.
+- Last completed task: 2.14 signature boxes on the invoice and the delivery note. See `### 2.14`.
+- Blocked: none. Two unsigned Windows builds of 0.3.0 (everything up to 2.13, not 2.14) are in `~/Downloads/Millim-0.3.0/`: `Millim-Setup-0.3.0.exe` (empty, real use) and `Millim-Demo-Setup-0.3.0.exe`, checksums in `SHA256SUMS.txt`; `dist/` was deleted. The 0.2.x builds in `~/Downloads/Millim-0.2.0/` and `~/Downloads/Millim-0.2.1/` are superseded. No Linux build of 0.2.x or 0.3.x was made. See `QA.md` → Editions.
 - Rebuild cost: the Windows Electron zip (`electron-v45.8.2-win32-x64.zip`, 158.6 MB) is now kept in `~/.cache/electron/c2aad344…3288/`, next to the Linux one, where `electron-builder --win` finds it by itself. If it is gone: on this network a single download runs at about 20 KB/s; 12 parallel `curl -r` range requests fetch it in about 4 minutes. Check it against the release's `SHASUMS256.txt` and put it back in that folder.
 - Next: the human runs `QA.md` on a clean Windows machine (Gate 8), answers the open questions, then phase 9 once the TTN prerequisites are in `docs/teif/`.
 
@@ -298,6 +298,13 @@ The human asked to implement everything except phase 9, taking the recommended o
 - Asked by the human: a new Windows version with all changes. Decision (recommended): 0.3.0, a minor release (new feature: quotes; new migration 008), same two editions.
 - Done: version 0.3.0; `npm run dist:win` and `npm run dist:win:demo`; installers and `SHA256SUMS.txt` in `~/Downloads/Millim-0.3.0/` (`Millim-Setup-0.3.0.exe` SHA-256 `77751cb8…0723ce`, `Millim-Demo-Setup-0.3.0.exe` `d5b84757…31aeaa8`).
 - Check: typecheck, lint and vitest green (24 files / 649 tests) before building. Both packages: version 0.3.0, Windows x64 `better-sqlite3` (PE32+ DLL), 8 migrations including `008_quotes.sql`, the quote code and the client-matricule rule; demo data only in the demo. The unpacked empty Windows build ran under Wine and was driven over CDP: `app:info` 0.3.0; client matricule `1234567x z q 000` saved as `1234567X/Z/Q/000`; quote DV-2026/0001 (4 × 12,500 @ 19 % + 40,000 @ 7 %) → HT 90,000, TVA 12,300, TTC 102,300, printed with Article | Quantité | Prix unitaire HT | Prix total HT, VAT recap, Total TTC and the amount in words; an invoice to that client saved as 2026/0001 with the matricule printed. Under Wine (`--disable-gpu`) the quote preview frame stayed blank until the page scrolled, then showed the full quote; the invoice preview painted at once, and the same quote preview painted at once in the Linux dev app, so this is taken as a Wine painting artifact [inference]. `QA.md` 4c asks to confirm it on real Windows. Upgrading 0.2.x (schema 7) applies 008, upgrading 0.1.0 applies 003–008; back up first. Not checked: the installer itself on real Windows (`QA.md`, Gate 8).
+
+### 2.14 Signature boxes on the invoice and the delivery note (2026-12-31)
+
+- Asked by the human: the invoice and the delivery note carry "signature client", "signature livreur" and "signature Sce".
+- Decisions (recommended): three bordered boxes side by side at the end of the page, labelled "Signature client", "Signature livreur", "Signature Sce" (the human's wording, "Sce" kept as written), 30 mm high, never split across pages. A credit note (avoir) gets none: nothing is delivered. The quote is unchanged (not asked).
+- Done: `signatureBlock()` and its style in `src/shared/invoice-html.ts`, used by `renderInvoiceHtml` (not for credit notes) and `renderDeliveryNoteHtml`; tests in `tests/invoice-html.test.ts` and `tests/delivery-note-html.test.ts`.
+- Check: typecheck, lint, vitest green (24 files / 651 tests). Dev app restarted: the invoice (after the payment details) and the delivery note (after the lines) print the three boxes in one row; the credit note's print has none.
 
 ## Open questions for the human
 

@@ -11,7 +11,7 @@
 
 import { formatDateFr } from './dates'
 import type { DeliveryNote } from './documents'
-import { clientBlock, escapeHtml, multiline, quantity, STYLE, supplierBlock } from './invoice-html'
+import { clientBlock, escapeHtml, multiline, quantity, signatureBlock, STYLE, supplierBlock } from './invoice-html'
 
 export type DeliveryNoteHtmlOptions = { copy: boolean; logoDataUrl: string | null }
 
@@ -56,6 +56,7 @@ ${supplierBlock(note.company, options.logoDataUrl)}
 </header>
 ${clientBlock(note.client)}
 ${linesTable(note)}
+${signatureBlock()}
 </main>
 </body>
 </html>
