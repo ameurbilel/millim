@@ -49,6 +49,9 @@
 .lines td { vertical-align: top; }
 .lines input, .lines select { width: 100%; }
 .descriptionCell { min-width: 220px; display: flex; flex-direction: column; gap: 6px; }
+/* The client search takes the width the quote's "Sans client" button leaves. */
+.clientPicker { display: flex; gap: 8px; align-items: center; }
+.clientPicker > :first-child { flex: 1; }
 .qty { width: 90px; }
 .price { width: 130px; }
 .discount { width: 80px; }

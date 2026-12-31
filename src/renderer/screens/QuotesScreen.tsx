@@ -84,9 +84,9 @@ export function QuotesScreen(): JSX.Element {
               {(list.data ?? []).map((row) => (
                 <tr key={row.id} onClick={() => navigate({ name: 'quote', id: row.id })}>
                   <td>{row.numberText}</td>
-                  <td>{row.clientName}</td>
+                  <td>{row.clientName ?? '—'}</td>
                   <td>{date(row.date)}</td>
-                  <td className={ui.num}>{money(row.totalTtc)}</td>
+                  <td className={ui.num}>{money(row.totalHt)}</td>
                 </tr>
               ))}
             </tbody>

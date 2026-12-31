@@ -1,6 +1,7 @@
 /**
- * The quote lifecycle (migrations/008). A quote (devis) is not an invoice: no Article
- * 18 mention is checked, and it has no stamp duty, withholding or payment method. It is
+ * The quote lifecycle (migrations/008-009). A quote (devis) is not an invoice: no
+ * Article 18 mention is checked, and it has no VAT, stamp duty, withholding or payment
+ * method, and the client is optional. It is
  * numbered in its own series (`sequence` kind 'quote') in the year of its date when
  * first saved, stays editable (same number, so the date stays in that year) and
  * deletable (the number is given back when it was the last one handed out). The
@@ -25,11 +26,11 @@ import { releaseNumber } from './invoices'
 import { takeNextNumber } from './sequence'
 
 /**
- * Save a new quote dated `date`: compute the totals with the live tax config, take the
- * next quote number of that date's year and snapshot the company and client.
+ * Save a new quote dated `date`: total its lines, take the next quote number of that
+ * date's year and snapshot the company and the client, if any.
  *
  * Throws `ZodError` (nothing is written and no number is consumed), or `AppError`
- * NO_COMPANY / NOT_FOUND.
+ * NO_COMPANY / NOT_FOUND (unknown client).
  */
 export function createQuote(db: Database.Database, input: unknown): Quote {
   const data = quoteInputSchema.parse(input)
@@ -45,7 +46,7 @@ export function createQuote(db: Database.Database, input: unknown): Quote {
 
 /**
  * Replace the content of quote `id`: same computation as `createQuote`, fresh company
- * and client snapshots, same number. Throws like `createQuote`, `ZodError` on `date`
+ * and client snapshots (or none), same number. Throws like `createQuote`, `ZodError` on `date`
  * for a date outside the number's year, and `AppError` NOT_FOUND.
  */
 export function updateQuote(db: Database.Database, id: number, input: unknown): Quote {

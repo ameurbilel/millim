@@ -158,7 +158,7 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
   const [applyStampDuty, setApplyStampDuty] = useState(document?.applyStampDuty ?? true)
   const stampConfigured = settings.tax.stampDutyMillimes !== null
   const [lines, setLines] = useState<LineForm[]>(() => {
-    const source = document?.lines ?? quote?.lines.map((line) => ({ ...line, discountBp: 0 }))
+    const source = document?.lines ?? quote?.lines.map((line) => ({ ...line, discountBp: 0, vatRateBp: null }))
     return source === undefined || source.length === 0
       ? [blankLine()]
       : source.map((line) => ({
@@ -179,6 +179,8 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
   /** No VAT for a flat-rate supplier or a client not subject to VAT; line rates are kept but not applied. */
   const chargesVat = documentChargesVat(company?.vatRegime ?? 'real', client?.vatRegistered ?? true)
   const vatNotChargedForClient = !flatRate && client !== null && !client.vatRegistered
+  /** A quote shows no VAT: its lines take no rate and its total is the sum of the lines. */
+  const linesChargeVat = chargesVat && !isQuote
 
   /** The calculable lines (in order) and their totals; the others wait until complete. */
   const calc = useMemo(() => {
@@ -186,18 +188,18 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
     lines.forEach((line, index) => {
       const quantityThousandths = parseQuantity(line.quantity)
       const discountBp = isQuote ? 0 : parseDiscount(line.discount)
-      const vatRateBp = chargesVat ? line.vatRateBp : null
+      const vatRateBp = linesChargeVat ? line.vatRateBp : null
       if (quantityThousandths === null || discountBp === null || line.unitPrice === null) return
-      if (chargesVat && (vatRateBp === null || !rates.includes(vatRateBp))) return
+      if (linesChargeVat && (vatRateBp === null || !rates.includes(vatRateBp))) return
       inputs.push({ index, input: { quantityThousandths, unitPriceMillimes: line.unitPrice, discountBp, vatRateBp } })
     })
     if (inputs.length === 0) return null
     const lineInputs = inputs.map((item) => item.input)
-    // A quote has no stamp duty and no withholding: its totals stop at the TTC.
+    // A quote has no VAT, stamp duty or withholding: its total is the sum of its lines.
     let quoteTotals: InvoiceTotals | null = null
     let documentTotals: DocumentTotals | null = null
     try {
-      if (isQuote) quoteTotals = calcInvoice(lineInputs, { chargesVat, vatRatesBp: rates })
+      if (isQuote) quoteTotals = calcInvoice(lineInputs, { chargesVat: false, vatRatesBp: rates })
       else
         documentTotals = calcDocument(lineInputs, {
           chargesVat,
@@ -213,7 +215,7 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
     const computed = quoteTotals ?? documentTotals
     const lineTotals = new Map(inputs.map((item, position) => [item.index, computed?.lines[position]?.totalHt ?? 0]))
     return { totals: documentTotals, quoteTotals, lineTotals, partial: inputs.length < lines.length }
-  }, [lines, chargesVat, rates, settings.tax, client, applyStampDuty, isQuote])
+  }, [lines, chargesVat, linesChargeVat, rates, settings.tax, client, applyStampDuty, isQuote])
 
   const updateLine = (key: number, patch: Partial<LineForm>): void =>
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)))
@@ -236,14 +238,12 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
   /** The quote payload, checked with the main process's schema; `null` with field errors set. */
   function quotePayload(): QuoteInput | null {
     const data: QuoteInput = {
-      // No client chosen: 0 fails the schema, which reports it on `clientId`.
-      clientId: clientId ?? 0,
+      clientId,
       date: invoiceDate,
       lines: lines.map((line) => ({
         description: line.description,
         quantityThousandths: parseQuantity(line.quantity) ?? Number.NaN,
-        unitPriceMillimes: line.unitPrice ?? Number.NaN,
-        vatRateBp: chargesVat ? line.vatRateBp : null
+        unitPriceMillimes: line.unitPrice ?? Number.NaN
       }))
     }
     const checked = quoteInputSchema.safeParse(data)
@@ -338,7 +338,7 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
   if (isQuote) title = quote === undefined ? t('quotes.titleNew') : t('quotes.titleEdit', { number: quote.numberText })
   else if (document?.status === 'draft') title = t('editor.titleDraft')
   else if (document !== undefined) title = t('editor.titleEdit', { number: document.numberText ?? '' })
-  // Quote headers: "Article | Quantité | Prix unitaire | Prix total", " HT" only when VAT is charged.
+  // Quote headers: "Article | Quantité | Prix unitaire | Prix total", " HT" when the invoice would add VAT.
   let unitPriceLabel = vatNotChargedForClient ? t('invoices.noVatLabels.unitPrice') : t('editor.columns.unitPrice')
   let totalLabel = vatNotChargedForClient ? t('invoices.noVatLabels.total') : t('editor.columns.total')
   if (isQuote) {
@@ -347,7 +347,7 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
   }
   const descriptionLabel = isQuote ? t('quotes.columns.article') : t('editor.columns.description')
   const showDiscount = !isQuote
-  const showVat = !isQuote || chargesVat
+  const showVat = !isQuote
 
   const cellError = (path: string): JSX.Element | null =>
     errors[path] === undefined ? null : (
@@ -367,14 +367,20 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
         Object.keys(errors).length > 0 && <Banner tone="error">{t('errors.validation')}</Banner>
       )}
       <ErrorBanner error={clients.error ?? products.error} />
-      {vatNotChargedForClient && <Banner tone="warning">{t('invoices.vatNotChargedWarning')}</Banner>}
+      {vatNotChargedForClient && !isQuote && <Banner tone="warning">{t('invoices.vatNotChargedWarning')}</Banner>}
 
       <Card title={t('editor.details')}>
         <div className={ui.grid2}>
           <Field
             label={t('editor.client')}
             error={errors.clientId}
-            hint={client?.withholdingAgent === true ? t('editor.withholdingAgentHint') : undefined}
+            hint={
+              isQuote
+                ? t('quotes.clientOptional')
+                : client?.withholdingAgent === true
+                  ? t('editor.withholdingAgentHint')
+                  : undefined
+            }
           >
             {(fieldId, invalid) =>
               clients.data !== undefined && clients.data.length === 0 ? (
@@ -385,14 +391,21 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
                   </Button>
                 </div>
               ) : (
-                <Combobox
-                  id={fieldId}
-                  invalid={invalid}
-                  options={clientOptions}
-                  value={clientId}
-                  onChange={setClientId}
-                  placeholder={t('editor.chooseClient')}
-                />
+                <div className={styles.clientPicker}>
+                  <Combobox
+                    id={fieldId}
+                    invalid={invalid}
+                    options={clientOptions}
+                    value={clientId}
+                    onChange={setClientId}
+                    placeholder={t(isQuote ? 'quotes.noClientPlaceholder' : 'editor.chooseClient')}
+                  />
+                  {isQuote && clientId !== null && (
+                    <Button size="small" variant="ghost" onClick={() => setClientId(null)}>
+                      {t('quotes.noClient')}
+                    </Button>
+                  )}
+                </div>
               )
             }
           </Field>
@@ -585,7 +598,7 @@ export function InvoiceEditorScreen({ document, quote, onSaved, onQuoteSaved, on
           <Button onClick={() => setLines((current) => [...current, blankLine()])}>{t('editor.addLine')}</Button>
           <div className={ui.stack}>
             {isQuote ? (
-              <QuoteTotalsPanel totals={calc?.quoteTotals ?? null} chargesVat={chargesVat} />
+              <QuoteTotalsPanel totalHt={calc?.quoteTotals?.totalHt ?? null} pricesExclVat={chargesVat} />
             ) : (
               <TotalsPanel totals={calc?.totals ?? null} noVat={!chargesVat} withoutHt={vatNotChargedForClient} />
             )}

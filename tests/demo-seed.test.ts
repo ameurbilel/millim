@@ -46,10 +46,10 @@ describe('seedDemoData', () => {
     expect(today.map((row) => row.clientName)).toEqual(['Office Régional du Centre'])
 
     const quotes = listQuotes(db)
-    expect(quotes.map((row) => row.numberText)).toEqual(['DV-2026/0003', 'DV-2026/0002', 'DV-2026/0001'])
+    expect(quotes.map((row) => row.numberText)).toEqual(['DV-2026/0004', 'DV-2026/0003', 'DV-2026/0002', 'DV-2026/0001'])
     const details = quotes.map((row) => getQuote(db, row.id))
-    expect(details.some((quote) => (quote?.vatGroups.length ?? 0) >= 2)).toBe(true)
-    expect(details.some((quote) => quote?.chargesVat === false && quote.vatGroups.length === 0)).toBe(true)
+    expect(details.some((quote) => quote?.pricesExclVat === false)).toBe(true)
+    expect(details.some((quote) => quote !== null && quote.client === null)).toBe(true)
   })
 
   it('spreads documents over two years when today is early January', () => {

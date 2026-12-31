@@ -40,8 +40,9 @@ French.
   creating a delivery note creates its invoice. The note lists the goods and quantities
   without prices.
 - **Quotes** (*devis*, `DV-2026/0001`): article, quantity, unit price and total price per
-  line, VAT summary and total incl. VAT; editable and deletable, printed and exported to PDF
-  like invoices. A quote is not an invoice: no stamp duty, withholding or net to pay.
+  line and one total, with no VAT; the client is optional. Editable and deletable, printed
+  and exported to PDF like invoices. A quote is not an invoice: no stamp duty, withholding,
+  net to pay or amount in words.
 - **Printing**: preview in the app and export to PDF (A4), with the company logo, the
   Article 18 mentions, a VAT summary per rate, the total in words ("Arrêtée la présente
   facture à la somme de …") and an optional "DUPLICATA" copy mark.

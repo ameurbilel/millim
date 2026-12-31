@@ -12,7 +12,7 @@ import {
 } from '../src/main/db'
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
-const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql', '005_single_invoice_date.sql', '006_delivery_notes.sql', '007_invoice_stamp_choice.sql', '008_quotes.sql']
+const MIGRATION_FILES = ['001_init.sql', '002_invoice_lifecycle.sql', '003_client_vat_registered.sql', '004_editable_invoices.sql', '005_single_invoice_date.sql', '006_delivery_notes.sql', '007_invoice_stamp_choice.sql', '008_quotes.sql', '009_quote_without_vat.sql']
 const TABLES = [
   'company',
   'client',
@@ -23,7 +23,6 @@ const TABLES = [
   'delivery_note',
   'quote',
   'quote_line',
-  'quote_vat_group',
   'sequence',
   'setting'
 ] as const
@@ -178,7 +177,7 @@ describe('openDatabase', () => {
   it('records every migration once, the last one being CURRENT_SCHEMA_VERSION', () => {
     const records = appliedMigrations(open())
     expect(records.map((record) => record.filename)).toEqual(MIGRATION_FILES)
-    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(records.map((record) => record.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
     expect(CURRENT_SCHEMA_VERSION).toBe(records.at(-1)?.id)
   })
 })
@@ -353,6 +352,51 @@ describe('upgrade from schema 2', () => {
       { name: 'Sans matricule', vat_registered: 1 },
       { name: 'Étranger', vat_registered: 1 }
     ])
+    db.close()
+  })
+})
+
+describe('upgrade from schema 8', () => {
+  it('keeps each quote, its lines and total HT, drops its VAT and then allows a quote without client', () => {
+    const file = tempDbFile()
+    const dir = tempDir('millim-v8-')
+    for (const name of MIGRATION_FILES.slice(0, 8)) copyFileSync(join(MIGRATIONS_DIR, name), join(dir, name))
+    const v8 = openDatabase(file, dir)
+    v8.prepare("INSERT INTO client (type, name, address, created_at) VALUES ('company', 'Société Alfa', 'Sfax', ?)").run(NOW)
+    v8.prepare(
+      `INSERT INTO quote (year, number, number_text, date, client_id, company_snapshot, client_snapshot,
+                          total_ht, total_vat, total_ttc, created_at)
+       VALUES (2026, 1, 'DV-2026/0001', '2026-12-20', 1, ?, ?, 207500, 38525, 246025, ?)`
+    ).run(COMPANY_SNAPSHOT, CLIENT_SNAPSHOT, NOW)
+    v8.prepare(
+      `INSERT INTO quote_line (quote_id, position, description, quantity_thousandths, unit_price, vat_rate_bp, line_total_ht)
+       VALUES (1, 1, 'Chaises', 4000, 50000, 1900, 200000), (1, 2, 'Câble', 2500, 3000, 700, 7500)`
+    ).run()
+    v8.prepare('INSERT INTO quote_vat_group (quote_id, rate_bp, base_ht, vat) VALUES (1, 1900, 200000, 38000), (1, 700, 7500, 525)').run()
+    v8.close()
+
+    const db = openDatabase(file, MIGRATIONS_DIR)
+    expect(appliedMigrations(db).map((record) => record.filename)).toEqual(MIGRATION_FILES)
+    expect(db.prepare('SELECT id, number_text, client_id, client_snapshot, total_ht FROM quote').all()).toEqual([
+      { id: 1, number_text: 'DV-2026/0001', client_id: 1, client_snapshot: CLIENT_SNAPSHOT, total_ht: 207500 }
+    ])
+    expect(db.prepare('SELECT * FROM quote_line ORDER BY position').all()).toEqual([
+      { quote_id: 1, position: 1, description: 'Chaises', quantity_thousandths: 4000, unit_price: 50000, line_total_ht: 200000 },
+      { quote_id: 1, position: 2, description: 'Câble', quantity_thousandths: 2500, unit_price: 3000, line_total_ht: 7500 }
+    ])
+    expect(db.prepare("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('quote_vat_group', 'quote_new')").pluck().get()).toBe(0)
+
+    const insert = db.prepare(
+      `INSERT INTO quote (year, number, number_text, date, client_id, company_snapshot, client_snapshot, total_ht, created_at)
+       VALUES (2026, @number, 'DV', '2026-12-21', @clientId, ?, @clientSnapshot, 0, ?)`
+    )
+    insert.run(COMPANY_SNAPSHOT, NOW, { number: 2, clientId: null, clientSnapshot: null })
+    // The client and its snapshot are absent together or present together.
+    expect(() => insert.run(COMPANY_SNAPSHOT, NOW, { number: 3, clientId: null, clientSnapshot: CLIENT_SNAPSHOT })).toThrow(/CHECK/)
+    expect(() => insert.run(COMPANY_SNAPSHOT, NOW, { number: 3, clientId: 1, clientSnapshot: null })).toThrow(/CHECK/)
+    // The quote lines still cascade from their quote after the rebuild.
+    db.prepare('DELETE FROM quote WHERE id = 1').run()
+    expect(db.prepare('SELECT COUNT(*) FROM quote_line').pluck().get()).toBe(0)
     db.close()
   })
 })

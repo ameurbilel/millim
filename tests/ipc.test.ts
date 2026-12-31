@@ -108,7 +108,7 @@ describe('IPC dispatch (task 3.1)', () => {
     await dispatch(handlers, 'company:save', { legalName: 'A', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'real' }, env)
     const client = await dispatch(handlers, 'clients:create', { type: 'individual', name: 'B', address: 'Sfax' }, env)
     if (!client.ok) throw new Error(client.error.message)
-    const line = { description: 'Chaise', quantityThousandths: 1000, unitPriceMillimes: 1000, vatRateBp: 1900 }
+    const line = { description: 'Chaise', quantityThousandths: 1000, unitPriceMillimes: 1000 }
     const created = await dispatch(handlers, 'quotes:create', { clientId: client.data.id, date: '2026-12-20', lines: [line] }, env)
     if (!created.ok) throw new Error(created.error.message)
     expect(created.data.numberText).toBe('DV-2026/0001')

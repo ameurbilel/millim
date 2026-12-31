@@ -1,7 +1,7 @@
 /** Pieces the invoice list, editor, read-only view, VAT report, delivery-note and quote screens share. */
 import { useMemo, useState, type JSX } from 'react'
 import { todayLocal } from '@shared/dates'
-import type { ClientSnapshot, CompanySnapshot, InvoiceDocument, InvoiceListFilter, InvoiceSummary, QuoteAmounts } from '@shared/documents'
+import type { ClientSnapshot, CompanySnapshot, InvoiceDocument, InvoiceListFilter, InvoiceSummary } from '@shared/documents'
 import type { VatGroup } from '@shared/invoice-calc'
 import { call } from '../../api'
 import { money, percent, date } from '../../format'
@@ -188,38 +188,17 @@ function VatGroupsTable({ groups }: { groups: VatGroup[] }): JSX.Element | null 
 }
 
 /**
- * A quote's totals: VAT per rate, Total HT, Total TVA and Total TTC when it charges VAT,
- * a single Total otherwise. No stamp duty, no withholding: the total due is the TTC.
- * Every figure comes from `calcInvoice` or the stored amounts. `null` shows dashes.
+ * A quote's single total, the sum of its lines: "Total HT" when the invoice would add
+ * VAT, "Total" otherwise. It comes from `calcInvoice` or the stored total; `null`
+ * shows a dash.
  */
-export function QuoteTotalsPanel({
-  totals,
-  chargesVat
-}: {
-  totals: (QuoteAmounts & { vatGroups: VatGroup[] }) | null
-  chargesVat: boolean
-}): JSX.Element {
+export function QuoteTotalsPanel({ totalHt, pricesExclVat }: { totalHt: number | null; pricesExclVat: boolean }): JSX.Element {
   const { t } = useI18n()
-  const show = (value: number): string => (totals === null ? '—' : money(value))
   return (
     <div className={styles.totals}>
-      {chargesVat && totals !== null && <VatGroupsTable groups={totals.vatGroups} />}
       <dl className={styles.totalRows}>
-        {chargesVat ? (
-          <>
-            <dt>{t('invoices.totals.totalHt')}</dt>
-            <dd>{show(totals?.totalHt ?? 0)}</dd>
-            <dt>{t('invoices.totals.totalVat')}</dt>
-            <dd>{show(totals?.totalVat ?? 0)}</dd>
-            <dt className={styles.net}>{t('invoices.totals.totalTtc')}</dt>
-            <dd className={styles.net}>{show(totals?.totalTtc ?? 0)}</dd>
-          </>
-        ) : (
-          <>
-            <dt className={styles.net}>{t('invoices.noVatLabels.total')}</dt>
-            <dd className={styles.net}>{show(totals?.totalTtc ?? 0)}</dd>
-          </>
-        )}
+        <dt className={styles.net}>{t(pricesExclVat ? 'invoices.totals.totalHt' : 'invoices.noVatLabels.total')}</dt>
+        <dd className={styles.net}>{totalHt === null ? '—' : money(totalHt)}</dd>
       </dl>
     </div>
   )

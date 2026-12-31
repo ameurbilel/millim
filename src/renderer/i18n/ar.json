@@ -376,6 +376,9 @@
     "dateHint": "سنته هي سنة رقم عرض الأسعار.",
     "created": "حُفظ عرض الأسعار تحت الرقم {number}.",
     "updated": "حُفظ عرض الأسعار {number}.",
+    "clientOptional": "اختياري: يمكن إعداد عرض أسعار دون حريف.",
+    "noClient": "دون حريف",
+    "noClientPlaceholder": "دون حريف — اختر حريفًا…",
     "columns": {
       "article": "البيان",
       "quantity": "الكمية",

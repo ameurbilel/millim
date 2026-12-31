@@ -2,7 +2,7 @@
  * Sample data for the demonstration build (`electron-vite build --mode demo`). On an
  * empty database it creates a fictitious company, clients, products, issued invoices
  * over the last weeks (some paid, one cancelled by a credit note) and one dated today,
- * and a few quotes (one with two VAT rates, one to a client not subject to VAT).
+ * and a few quotes (one to a client not subject to VAT, one without client).
  *
  * Everything goes through the real repositories and services, so numbers, snapshots,
  * and totals are exactly what real use produces. Every identifier is fictitious.
@@ -76,9 +76,10 @@ const INVOICES: DemoInvoice[] = [
 ]
 
 /** Listed oldest first so the quote numbers follow the dates. */
-const QUOTES: { client: string; daysAgo: number; lines: DemoLine[] }[] = [
+const QUOTES: { client: string | null; daysAgo: number; lines: DemoLine[] }[] = [
   { client: 'Pharmacie El Amal', daysAgo: 20, lines: [{ product: 'Licence logiciel de caisse', quantityThousandths: 3000 }, { product: 'Formation des utilisateurs', quantityThousandths: 2000 }, { product: 'Frais de déplacement', quantityThousandths: 1000 }] },
   { client: 'Ferro Import GmbH', daysAgo: 9, lines: [{ product: 'Développement application web', quantityThousandths: 10000 }] },
+  { client: null, daysAgo: 4, lines: [{ product: 'Licence logiciel de caisse', quantityThousandths: 1000 }, { product: 'Formation des utilisateurs', quantityThousandths: 1000 }] },
   { client: 'Mme Leïla Ben Salah', daysAgo: 2, lines: [{ product: 'Hébergement annuel', quantityThousandths: 1000 }, { product: 'Maintenance applicative mensuelle', quantityThousandths: 12000 }] }
 ]
 
@@ -117,9 +118,9 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
         }
       })
     })
-    const quoteOf = (client: string, date: string, lines: DemoLine[]): QuoteInput => {
-      const clientId = clientIds.get(client)
-      if (clientId === undefined) throw new Error(`demo client missing: ${client}`)
+    const quoteOf = (client: string | null, date: string, lines: DemoLine[]): QuoteInput => {
+      const clientId = client === null ? null : clientIds.get(client)
+      if (clientId === undefined) throw new Error(`demo client missing: ${String(client)}`)
       return {
         clientId,
         date,
@@ -128,8 +129,7 @@ export function seedDemoData(db: Database.Database, today: string): boolean {
           return {
             description: product.label,
             quantityThousandths: line.quantityThousandths,
-            unitPriceMillimes: product.unitPriceMillimes,
-            vatRateBp: product.vatRateBp
+            unitPriceMillimes: product.unitPriceMillimes
           }
         })
       }

@@ -376,6 +376,9 @@
     "dateHint": "Son année est celle du numéro du devis.",
     "created": "Devis enregistré sous le numéro {number}.",
     "updated": "Devis {number} enregistré.",
+    "clientOptional": "Facultatif : un devis peut être établi sans client.",
+    "noClient": "Sans client",
+    "noClientPlaceholder": "Sans client — choisir un client…",
     "columns": {
       "article": "Article",
       "quantity": "Quantité",

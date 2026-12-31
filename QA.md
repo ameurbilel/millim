@@ -103,14 +103,17 @@ or unpack the `.tar.gz` and start `millim-invoicing` inside it.
 
 ## 4c. Devis
 
-- [ ] "Devis" → "Nouveau devis": client, lines from products; the columns are Article, Quantité,
-      Prix unitaire HT, TVA, Prix total HT; totals show Total HT, Total TVA and Total TTC, with
-      no stamp duty, payment method or discount.
+- [ ] "Devis" → "Nouveau devis": lines from products; the columns are Article, Quantité,
+      Prix unitaire HT, Prix total HT — no TVA column — and one "Total HT" line, with no stamp
+      duty, payment method or discount.
+- [ ] The client is optional: save without one; pick one then "Sans client" removes it again.
 - [ ] Save: the quote opens numbered `DV-<year>/0001`; Aperçu shows Article | Quantité |
-      Prix unitaire HT | Prix total HT, the VAT recap, Total TTC and the amount in words, at once
-      (under Wine the frame stayed blank until the page scrolled).
+      Prix unitaire HT | Prix total HT and Total HT, with no VAT recap, no TVA/TTC and no
+      "Arrêté le présent devis…", at once (under Wine the frame stayed blank until the page
+      scrolled). A quote without client prints no client box; the list shows "—" as client.
 - [ ] Exporter en PDF offers `DV-<year>-0001.pdf` and writes a readable A4 PDF.
-- [ ] For a client not subject to VAT: no VAT column, "Prix unitaire" / "Prix total", one Total line.
+- [ ] For a client not subject to VAT: "Prix unitaire" / "Prix total" and "Total", without HT.
+- [ ] A quote saved before this version opens with the same lines and its total HT.
 - [ ] Modifier keeps the number; a date in another year is refused.
 - [ ] Supprimer on the latest quote says its number will be reused; the next quote takes it.
 - [ ] A client used by a quote cannot be deleted.

@@ -177,8 +177,8 @@ ${rows}
 </table>`
 }
 
-/** The "Récapitulatif TVA" table: one row per rate (also printed by the quote). */
-export function vatRecap(vatGroups: VatGroup[]): string {
+/** The "Récapitulatif TVA" table: one row per rate. */
+function vatRecap(vatGroups: VatGroup[]): string {
   const rows = vatGroups
     .map(
       (group) =>

@@ -472,8 +472,8 @@ describe('deleteClient', () => {
     const created = createClient(db, INPUT)
     const insertQuote = db.prepare(
       `INSERT INTO quote (year, number, number_text, date, client_id, company_snapshot, client_snapshot,
-                          total_ht, total_vat, total_ttc, created_at)
-       VALUES (2026, @number, 'DV', '2026-12-20', @clientId, '{}', '{}', 0, 0, 0, '2026-12-20T00:00:00.000Z')`
+                          total_ht, created_at)
+       VALUES (2026, @number, 'DV', '2026-12-20', @clientId, '{}', '{}', 0, '2026-12-20T00:00:00.000Z')`
     )
     insertQuote.run({ number: 1, clientId: created.id })
 

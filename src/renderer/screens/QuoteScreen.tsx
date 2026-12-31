@@ -68,7 +68,6 @@ function QuoteView({ quote, onEdit }: { quote: Quote; onEdit(): void }): JSX.Ele
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const vatNotChargedForClient = quote.vatRegime === 'real' && !quote.client.vatRegistered
 
   async function run(action: () => Promise<void>): Promise<void> {
     setBusy(true)
@@ -123,7 +122,6 @@ function QuoteView({ quote, onEdit }: { quote: Quote; onEdit(): void }): JSX.Ele
       />
 
       <ErrorBanner error={error} />
-      {vatNotChargedForClient && <Banner tone="warning">{t('invoices.vatNotChargedWarning')}</Banner>}
 
       {preview && (
         <Card>
@@ -149,8 +147,8 @@ function QuoteView({ quote, onEdit }: { quote: Quote; onEdit(): void }): JSX.Ele
               <tr>
                 <th>{t('quotes.columns.article')}</th>
                 <th className={ui.num}>{t('quotes.columns.quantity')}</th>
-                <th className={ui.num}>{t(quote.chargesVat ? 'quotes.columns.unitPriceHt' : 'quotes.columns.unitPrice')}</th>
-                <th className={ui.num}>{t(quote.chargesVat ? 'quotes.columns.totalHt' : 'quotes.columns.total')}</th>
+                <th className={ui.num}>{t(quote.pricesExclVat ? 'quotes.columns.unitPriceHt' : 'quotes.columns.unitPrice')}</th>
+                <th className={ui.num}>{t(quote.pricesExclVat ? 'quotes.columns.totalHt' : 'quotes.columns.total')}</th>
               </tr>
             </thead>
             <tbody>
@@ -167,7 +165,7 @@ function QuoteView({ quote, onEdit }: { quote: Quote; onEdit(): void }): JSX.Ele
         </div>
         <div className={styles.linesFooter}>
           <span />
-          <QuoteTotalsPanel totals={{ ...quote.amounts, vatGroups: quote.vatGroups }} chargesVat={quote.chargesVat} />
+          <QuoteTotalsPanel totalHt={quote.totalHt} pricesExclVat={quote.pricesExclVat} />
         </div>
       </Card>
 

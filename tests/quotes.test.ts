@@ -7,7 +7,7 @@ import { AppError } from '../src/main/errors'
 import { createClient, deleteClient, updateClient } from '../src/main/repositories/client'
 import { saveCompany } from '../src/main/repositories/company'
 import { getQuote, listQuotes } from '../src/main/repositories/quote'
-import { saveNumberFormat, saveTaxConfig, getTaxConfig } from '../src/main/repositories/settings'
+import { saveNumberFormat } from '../src/main/repositories/settings'
 import { createQuote, deleteQuote, updateQuote } from '../src/main/services/quotes'
 import type { QuoteInput } from '../src/shared/documents'
 
@@ -15,8 +15,8 @@ const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url))
 const TODAY = '2026-12-20'
 
 const LINES: QuoteInput['lines'] = [
-  { description: 'Chaises', quantityThousandths: 4000, unitPriceMillimes: 50000, vatRateBp: 1900 },
-  { description: 'Câble', quantityThousandths: 2500, unitPriceMillimes: 3000, vatRateBp: 700 }
+  { description: 'Chaises', quantityThousandths: 4000, unitPriceMillimes: 50000 },
+  { description: 'Câble', quantityThousandths: 2500, unitPriceMillimes: 3000 }
 ]
 
 const CLIENT = { type: 'company', name: 'Société Alfa', address: 'Sfax', taxId: '0430900X/A/M/000' } as const
@@ -86,7 +86,7 @@ describe('quote numbering', () => {
   })
 
   it('consumes no number and writes nothing when a save is refused', () => {
-    expect(() => createQuote(db, quoteInput({ lines: [{ ...LINES[0]!, vatRateBp: 2000 }] }))).toThrow(ZodError)
+    expect(() => createQuote(db, quoteInput({ lines: [{ ...LINES[0]!, description: ' ' }] }))).toThrow(ZodError)
     expect(quoteCount()).toBe(0)
     expect(lastNumber()).toBeUndefined()
     expect(createQuote(db, quoteInput()).numberText).toBe('DV-2026/0001')
@@ -94,28 +94,47 @@ describe('quote numbering', () => {
 })
 
 describe('quote totals', () => {
-  it('groups two VAT rates and totals them like an invoice', () => {
+  it('totals the lines with no VAT, prices excl. VAT for a client subject to VAT', () => {
     const quote = createQuote(db, quoteInput())
-    expect(quote.chargesVat).toBe(true)
-    expect(quote.lines.map((line) => [line.position, line.lineTotalHt, line.vatRateBp])).toEqual([
-      [1, 200000, 1900],
-      [2, 7500, 700]
+    expect(quote.lines.map((line) => [line.position, line.lineTotalHt])).toEqual([
+      [1, 200000],
+      [2, 7500]
     ])
-    expect(quote.vatGroups).toEqual([
-      { rateBp: 1900, baseHt: 200000, vat: 38000 },
-      { rateBp: 700, baseHt: 7500, vat: 525 }
-    ])
-    expect(quote.amounts).toEqual({ totalHt: 207500, totalVat: 38525, totalTtc: 246025 })
+    expect(quote.totalHt).toBe(207500)
+    expect(quote.pricesExclVat).toBe(true)
     expect(getQuote(db, quote.id)).toEqual(quote)
   })
 
-  it('charges no VAT to a client not subject to VAT: rates null, no groups', () => {
+  it('gives the same total, prices not marked excl. VAT, when no VAT would be added', () => {
     const foreign = createClient(db, { type: 'foreign', name: 'Ferro GmbH', address: 'Hamburg', taxId: 'DE1', vatRegistered: false })
     const quote = createQuote(db, quoteInput({ clientId: foreign.id }))
-    expect(quote.chargesVat).toBe(false)
-    expect(quote.lines.map((line) => line.vatRateBp)).toEqual([null, null])
-    expect(quote.vatGroups).toEqual([])
-    expect(quote.amounts).toEqual({ totalHt: 207500, totalVat: 0, totalTtc: 207500 })
+    expect(quote.totalHt).toBe(207500)
+    expect(quote.pricesExclVat).toBe(false)
+    saveCompany(db, { legalName: 'Atelier Ben Ali', taxId: '1234567X/A/M/000', address: 'Tunis', vatRegime: 'flat_rate' })
+    expect(createQuote(db, quoteInput()).pricesExclVat).toBe(false)
+  })
+})
+
+describe('quote without client', () => {
+  it('saves, lists and finds a quote without client, then adds and removes one', () => {
+    const quote = createQuote(db, quoteInput({ clientId: null }))
+    expect(quote.clientId).toBeNull()
+    expect(quote.client).toBeNull()
+    expect(quote.totalHt).toBe(207500)
+    expect(quote.pricesExclVat).toBe(true)
+    expect(getQuote(db, quote.id)).toEqual(quote)
+    expect(listQuotes(db)).toEqual([
+      { id: quote.id, numberText: 'DV-2026/0001', date: TODAY, clientId: null, clientName: null, totalHt: 207500 }
+    ])
+    expect(listQuotes(db, { search: '0001' }).map((row) => row.id)).toEqual([quote.id])
+    expect(listQuotes(db, { search: 'alfa' })).toEqual([])
+
+    const withClient = updateQuote(db, quote.id, quoteInput())
+    expect(withClient.client?.name).toBe('Société Alfa')
+    const without = updateQuote(db, quote.id, quoteInput({ clientId: null }))
+    expect(without.clientId).toBeNull()
+    expect(without.client).toBeNull()
+    expect(without.numberText).toBe('DV-2026/0001')
   })
 })
 
@@ -127,9 +146,9 @@ describe('quote update', () => {
     expect(updated.number).toBe(1)
     expect(updated.numberText).toBe('DV-2026/0001')
     expect(updated.date).toBe('2026-03-01')
-    expect(updated.client.name).toBe('Société Alfa Renommée')
+    expect(updated.client?.name).toBe('Société Alfa Renommée')
     expect(updated.lines).toHaveLength(1)
-    expect(updated.amounts.totalTtc).toBe(238000)
+    expect(updated.totalHt).toBe(200000)
     expect(lastNumber()).toBe(1)
   })
 
@@ -177,7 +196,7 @@ describe('listQuotes', () => {
     expect(listQuotes(db).map((row) => row.id)).toEqual([d.id, b.id, a.id, c.id])
     expect(listQuotes(db, { year: 2026 }).map((row) => row.id)).toEqual([b.id, a.id, c.id])
     expect(listQuotes(db, { clientId: other })).toEqual([
-      { id: b.id, numberText: 'DV-2026/0002', date: '2026-05-01', clientId: other, clientName: 'Mme 50%_Ben', totalTtc: 246025 }
+      { id: b.id, numberText: 'DV-2026/0002', date: '2026-05-01', clientId: other, clientName: 'Mme 50%_Ben', totalHt: 207500 }
     ])
     expect(listQuotes(db, { search: 'dv-2026/0003' }).map((row) => row.id)).toEqual([c.id])
     expect(listQuotes(db, { search: 'alfa' }).map((row) => row.id)).toEqual([d.id, a.id, c.id])
@@ -188,14 +207,12 @@ describe('listQuotes', () => {
 })
 
 describe('quote validation', () => {
-  it('refuses a missing client, no lines, a blank article and an unconfigured rate', () => {
-    expect(() => createQuote(db, { date: TODAY, lines: LINES })).toThrow(ZodError)
+  it('refuses an absent client field, no lines and a blank article', () => {
+    expect(zodPaths(() => createQuote(db, { date: TODAY, lines: LINES }))).toEqual([['clientId']])
     expect(zodPaths(() => createQuote(db, quoteInput({ lines: [] })))).toEqual([['lines']])
     expect(zodPaths(() => createQuote(db, quoteInput({ lines: [{ ...LINES[0]!, description: '   ' }] })))).toEqual([
       ['lines', 0, 'description']
     ])
-    saveTaxConfig(db, { ...getTaxConfig(db), vatRatesBp: [1900] })
-    expect(zodPaths(() => createQuote(db, quoteInput()))).toEqual([['lines', 1, 'vatRateBp']])
     expect(quoteCount()).toBe(0)
   })
 

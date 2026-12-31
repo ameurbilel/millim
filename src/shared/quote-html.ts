@@ -1,28 +1,18 @@
 /**
  * Printable quote (devis): one standalone French HTML document, printed to an A4 PDF
- * like the invoice (src/shared/invoice-html.ts, whose style, blocks, VAT recap and
- * totals rows it reuses). Pure, no script and no external resource.
+ * like the invoice (src/shared/invoice-html.ts, whose style, blocks and totals rows it
+ * reuses). Pure, no script and no external resource.
  *
  * A quote is not an invoice: four columns (Article, Quantité, Prix unitaire, Prix
- * total), then the VAT recap and totals as the invoice prints them, ending on the total
- * due (Total TTC, or a single Total when no VAT is charged). No stamp duty, no
- * withholding, no net to pay, no payment method and no duplicata.
+ * total) and one total, the sum of the lines. Prices are labelled HT when the invoice
+ * of the sale would add VAT (`Quote.pricesExclVat`). No VAT, no amount in words, no
+ * stamp duty, no withholding, no net to pay, no payment method and no duplicata; no
+ * client box for a quote without client.
  */
 
-import { numberToFrenchWords } from './amount-words'
 import { formatDateFr } from './dates'
 import type { Quote } from './documents'
-import {
-  clientBlock,
-  escapeHtml,
-  multiline,
-  quantity,
-  STYLE,
-  supplierBlock,
-  totalRow,
-  totalsTableOf,
-  vatRecap
-} from './invoice-html'
+import { clientBlock, escapeHtml, multiline, quantity, STYLE, supplierBlock, totalRow, totalsTableOf } from './invoice-html'
 import { formatMillimes } from './money'
 
 export type QuoteHtmlOptions = { logoDataUrl: string | null }
@@ -32,7 +22,7 @@ const QUOTE_STYLE = `
 .lines th:nth-child(1), .lines td:nth-child(1) { inline-size: 100% }
 `
 
-/** `ht` is the " HT" suffix of the price headers, empty when no VAT is charged. */
+/** `ht` is the " HT" suffix of the price headers, empty when the prices include no VAT to add. */
 function linesTable(quote: Quote, ht: string): string {
   const rows = quote.lines
     .map(
@@ -48,19 +38,9 @@ ${rows}
 </table>`
 }
 
-function totalsTable(quote: Quote): string {
-  const { amounts } = quote
-  if (!quote.chargesVat) return totalsTableOf([totalRow('Total', amounts.totalTtc, 'net')])
-  return totalsTableOf([
-    totalRow('Total HT', amounts.totalHt),
-    totalRow('Total TVA', amounts.totalVat),
-    totalRow('Total TTC', amounts.totalTtc, 'net')
-  ])
-}
-
 export function renderQuoteHtml(quote: Quote, options: QuoteHtmlOptions): string {
   const number = escapeHtml(quote.numberText)
-  const ht = quote.chargesVat ? ' HT' : ''
+  const ht = quote.pricesExclVat ? ' HT' : ''
   return `<!doctype html>
 <html lang="fr" dir="ltr">
 <head>
@@ -81,11 +61,8 @@ ${supplierBlock(quote.company, options.logoDataUrl)}
 ${clientBlock(quote.client)}
 ${linesTable(quote, ht)}
 <div class="summary">
-${quote.chargesVat ? vatRecap(quote.vatGroups) : ''}
-${totalsTable(quote)}
+${totalsTableOf([totalRow(`Total${ht}`, quote.totalHt, 'net')])}
 </div>
-<p class="words">Arrêté le présent devis à la somme de : <strong>${numberToFrenchWords(quote.amounts.totalTtc)}</strong></p>
-${quote.vatRegime === 'flat_rate' ? '<p class="note">Fournisseur soumis au régime forfaitaire : TVA non facturée.</p>' : ''}
 </main>
 </body>
 </html>
